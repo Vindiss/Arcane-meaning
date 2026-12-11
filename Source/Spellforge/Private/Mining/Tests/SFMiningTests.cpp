@@ -48,21 +48,6 @@ namespace SFMiningTests
 	};
 
 	/**
-	 * Réserve d'essai : deux couches de pureté fixe (2 unités à 2, puis 1 unité à 8).
-	 * @param Mode  Mode de recharge.
-	 * @return Réglages.
-	 */
-	static FSFDepositReserveConfig MakeConfig(ESFDepositRechargeMode Mode)
-	{
-		FSFDepositReserveConfig Config;
-		Config.Layers = { FSFDepositLayer(2, 2, 2), FSFDepositLayer(1, 8, 8) };
-		Config.RechargeMode = Mode;
-		Config.ReformationDelay = 60.f;
-		Config.RegenInterval = 10.f;
-		return Config;
-	}
-
-	/**
 	 * Liste les puretés des géodes présentes dans un monde.
 	 * @param World  Monde à parcourir.
 	 * @return Puretés, dans l'ordre d'itération.
@@ -79,104 +64,145 @@ namespace SFMiningTests
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// La réserve suit les couches dans l'ordre et se reforme d'un bloc après le délai.
+// La couche dépend des PV restants, bornes incluses.
 // ---------------------------------------------------------------------------------------------------------------------
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFReserveReformationTest, "Spellforge.Mining.Reserve.Reformation", SFMiningTests::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFLayerTest, "Spellforge.Mining.Layers.ByHealthRatio", SFMiningTests::Flags)
 
-bool FSFReserveReformationTest::RunTest(const FString& Parameters)
+bool FSFLayerTest::RunTest(const FString& Parameters)
 {
-	const FSFDepositReserveConfig Config = SFMiningTests::MakeConfig(ESFDepositRechargeMode::Reformation);
-	FSFDepositReserve Reserve;
+	const TArray<FSFDepositLayer> Layers = { FSFDepositLayer(0.67f, 1, 3), FSFDepositLayer(0.34f, 3, 6), FSFDepositLayer(0.f, 6, 9) };
 
-	TestEqual(TEXT("Capacité"), Config.GetCapacity(), 3);
-	TestEqual(TEXT("Couche de départ"), Reserve.GetCurrentLayerIndex(Config), 0);
-
-	Reserve.ConsumeUnit(Config);
-	TestFalse(TEXT("Entamé : aucune recharge unité par unité"), Reserve.IsRecharging(Config));
-	Reserve.ConsumeUnit(Config);
-	TestEqual(TEXT("Deuxième couche"), Reserve.GetCurrentLayerIndex(Config), 1);
-	Reserve.ConsumeUnit(Config);
-	TestTrue(TEXT("Vide"), Reserve.IsEmpty(Config));
-	TestEqual(TEXT("Plus de couche"), Reserve.GetCurrentLayerIndex(Config), static_cast<int32>(INDEX_NONE));
-	TestFalse(TEXT("Rien à consommer"), Reserve.ConsumeUnit(Config));
-
-	TestFalse(TEXT("59 s : pas encore reformé"), Reserve.Advance(Config, 59.f));
-	TestTrue(TEXT("60 s : reformé"), Reserve.Advance(Config, 1.f));
-	TestEqual(TEXT("Plein"), Reserve.GetRemaining(Config), 3);
-	TestEqual(TEXT("Repart de la première couche"), Reserve.GetCurrentLayerIndex(Config), 0);
+	TestEqual(TEXT("100 %"), FSFDepositLayer::FindIndexForHealthRatio(Layers, 1.f), 0);
+	TestEqual(TEXT("67 %"), FSFDepositLayer::FindIndexForHealthRatio(Layers, 0.67f), 0);
+	TestEqual(TEXT("66 %"), FSFDepositLayer::FindIndexForHealthRatio(Layers, 0.66f), 1);
+	TestEqual(TEXT("34 %"), FSFDepositLayer::FindIndexForHealthRatio(Layers, 0.34f), 1);
+	TestEqual(TEXT("33 %"), FSFDepositLayer::FindIndexForHealthRatio(Layers, 0.33f), 2);
+	TestEqual(TEXT("Sans couche"), FSFDepositLayer::FindIndexForHealthRatio({}, 1.f), static_cast<int32>(INDEX_NONE));
 	return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// En recharge continue, la réserve regagne une unité par intervalle, sans dépasser la capacité.
+// L'excès de dégâts est reporté : des coups fractionnaires ne perdent rien (revue QA m2).
 // ---------------------------------------------------------------------------------------------------------------------
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFReserveContinuousTest, "Spellforge.Mining.Reserve.Continuous", SFMiningTests::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFCarryOverTest, "Spellforge.Mining.Deposit.DamageCarryOver", SFMiningTests::Flags)
 
-bool FSFReserveContinuousTest::RunTest(const FString& Parameters)
-{
-	const FSFDepositReserveConfig Config = SFMiningTests::MakeConfig(ESFDepositRechargeMode::Continuous);
-	FSFDepositReserve Reserve;
-	Reserve.ConsumeUnit(Config);
-	Reserve.ConsumeUnit(Config);
-	Reserve.ConsumeUnit(Config);
-
-	TestFalse(TEXT("9 s : rien"), Reserve.Advance(Config, 9.f));
-	TestTrue(TEXT("10 s : une unité"), Reserve.Advance(Config, 1.f));
-	TestEqual(TEXT("Reste 1"), Reserve.GetRemaining(Config), 1);
-	TestEqual(TEXT("L'unité regagnée est la plus profonde"), Reserve.GetCurrentLayerIndex(Config), 1);
-
-	TestTrue(TEXT("Longue absence"), Reserve.Advance(Config, 1000.f));
-	TestEqual(TEXT("Plafonné à la capacité"), Reserve.GetRemaining(Config), 3);
-	TestFalse(TEXT("Plus rien à recharger"), Reserve.IsRecharging(Config));
-	return true;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// La pioche consomme la réserve et suit les couches ; la foreuse ne consomme rien et fore la première couche.
-// ---------------------------------------------------------------------------------------------------------------------
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFDepositMiningTest, "Spellforge.Mining.Deposit.PickaxeAndDrill", SFMiningTests::Flags)
-
-bool FSFDepositMiningTest::RunTest(const FString& Parameters)
+bool FSFCarryOverTest::RunTest(const FString& Parameters)
 {
 	SFMiningTests::FTestWorld TestWorld;
 	ASFDeposit* Deposit = TestWorld.World->SpawnActor<ASFDeposit>();
-	ASFDrill* Drill = TestWorld.World->SpawnActor<ASFDrill>(FVector(5000.f, 0.f, 0.f), FRotator::ZeroRotator);
-	if (!TestNotNull(TEXT("Gisement"), Deposit) || !TestNotNull(TEXT("Foreuse"), Drill))
+	if (!TestNotNull(TEXT("Gisement"), Deposit))
 	{
 		return false;
 	}
-	Deposit->ReserveConfig = SFMiningTests::MakeConfig(ESFDepositRechargeMode::Reformation);
 	const float MaxHealth = Deposit->GetMaxHealth();
+	Deposit->HPPerGeode = MaxHealth / 10.f;
 
-	TestFalse(TEXT("Un demi-coup ne donne rien"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.5f, 0.f, nullptr));
-	TestEqual(TEXT("PV restants"), Deposit->GetHealth(), MaxHealth * 0.5f);
-	TestTrue(TEXT("Le second donne une géode"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.5f, 0.f, nullptr));
-	TestEqual(TEXT("PV remontés"), Deposit->GetHealth(), MaxHealth);
-	TestEqual(TEXT("La pioche consomme"), Deposit->GetRemainingUnits(), 2);
+	TestTrue(TEXT("Une géode et demie : une géode"), ISFMineable::Execute_ApplyMiningDamage(Deposit, Deposit->HPPerGeode * 1.5f, 0.f, nullptr));
+	TestTrue(TEXT("La demie restante complète la suivante"), ISFMineable::Execute_ApplyMiningDamage(Deposit, Deposit->HPPerGeode * 0.5f, 0.f, nullptr));
+	TestEqual(TEXT("2 géodes"), SFMiningTests::GetGeodePurities(TestWorld.World).Num(), 2);
 
-	TestTrue(TEXT("Géode de la foreuse"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, Drill));
-	TestEqual(TEXT("La foreuse ne consomme pas"), Deposit->GetRemainingUnits(), 2);
-
-	ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, nullptr);
-	ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, nullptr);
-	TestTrue(TEXT("Épuisé"), Deposit->IsDepleted());
-	TestFalse(TEXT("La pioche ne produit plus rien"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, nullptr));
-	TestTrue(TEXT("La foreuse continue"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, Drill));
-
-	// 3 géodes à la pioche (puretés 2, 2, 8) et 2 à la foreuse (première couche : 2).
-	TArray<int32> Purities = SFMiningTests::GetGeodePurities(TestWorld.World);
-	Purities.Sort();
-	TestTrue(TEXT("Puretés"), Purities == TArray<int32>({ 2, 2, 2, 2, 8 }));
-
-	Deposit->AdvanceRecharge(60.f);
-	TestEqual(TEXT("Réapparu plein"), Deposit->GetRemainingUnits(), 3);
+	// 14 coups à 0,45 géode : 6,3 géodes de plus.
+	for (int32 Hit = 0; Hit < 14; ++Hit)
+	{
+		ISFMineable::Execute_ApplyMiningDamage(Deposit, Deposit->HPPerGeode * 0.45f, 0.f, nullptr);
+	}
+	TestEqual(TEXT("8 géodes pour 8,3 géodes de dégâts"), SFMiningTests::GetGeodePurities(TestWorld.World).Num(), 8);
 	return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// La foreuse détecte le gisement sous elle ; ses valeurs suivent le niveau d'amélioration.
+// Un gros coup lâche plusieurs géodes, chacune à la pureté de sa tranche, et épuise le gisement.
 // ---------------------------------------------------------------------------------------------------------------------
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFDrillTest, "Spellforge.Mining.Drill.DetectionAndLevels", SFMiningTests::Flags)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFBigHitTest, "Spellforge.Mining.Deposit.BigHitSeveralGeodes", SFMiningTests::Flags)
+
+bool FSFBigHitTest::RunTest(const FString& Parameters)
+{
+	SFMiningTests::FTestWorld TestWorld;
+	ASFDeposit* Deposit = TestWorld.World->SpawnActor<ASFDeposit>();
+	if (!TestNotNull(TEXT("Gisement"), Deposit))
+	{
+		return false;
+	}
+	const float MaxHealth = Deposit->GetMaxHealth();
+	Deposit->HPPerGeode = MaxHealth / 6.f;
+	Deposit->DepositLayers = { FSFDepositLayer(0.67f, 2, 2), FSFDepositLayer(0.34f, 5, 5), FSFDepositLayer(0.f, 8, 8) };
+
+	TestTrue(TEXT("Gros coup"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 10.f, 0.f, nullptr));
+	TArray<int32> Purities = SFMiningTests::GetGeodePurities(TestWorld.World);
+	Purities.Sort();
+	TestTrue(TEXT("6 géodes, 2 par couche"), Purities == TArray<int32>({ 2, 2, 5, 5, 8, 8 }));
+
+	TestTrue(TEXT("Épuisé"), Deposit->IsDepleted());
+	TestEqual(TEXT("0 PV"), Deposit->GetHealth(), 0.f);
+	TestFalse(TEXT("Ne prend plus de dégâts"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, nullptr));
+	TestEqual(TEXT("Aucune géode de plus"), SFMiningTests::GetGeodePurities(TestWorld.World).Num(), 6);
+
+	Deposit->AdvanceReformation(59.f);
+	TestTrue(TEXT("59 s : encore épuisé"), Deposit->IsDepleted());
+	Deposit->AdvanceReformation(1.f);
+	TestFalse(TEXT("60 s : reformé"), Deposit->IsDepleted());
+	TestEqual(TEXT("PV pleins"), Deposit->GetHealth(), MaxHealth);
+	TestEqual(TEXT("Première couche"), Deposit->GetCurrentLayerIndex(), 0);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pioche et foreuse partagent le compteur ; l'outil qui franchit le seuil fixe brillance et point de sortie.
+// ---------------------------------------------------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFSharedDepositTest, "Spellforge.Mining.Deposit.PickaxeAndDrill", SFMiningTests::Flags)
+
+bool FSFSharedDepositTest::RunTest(const FString& Parameters)
+{
+	SFMiningTests::FTestWorld TestWorld;
+	ASFDeposit* Deposit = TestWorld.World->SpawnActor<ASFDeposit>();
+	if (!TestNotNull(TEXT("Gisement"), Deposit))
+	{
+		return false;
+	}
+	const float MaxHealth = Deposit->GetMaxHealth();
+	ASFDrill* Drill = TestWorld.World->SpawnActor<ASFDrill>(FVector(5000.f, 0.f, 0.f), FRotator::ZeroRotator);
+	if (!TestNotNull(TEXT("Foreuse"), Drill))
+	{
+		return false;
+	}
+	Deposit->HPPerGeode = MaxHealth * 0.25f;
+
+	// La pioche entame (chance 0), la foreuse franchit le seuil (chance 1).
+	TestFalse(TEXT("Pioche : pas encore de géode"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.15f, 0.f, nullptr));
+	TestTrue(TEXT("La foreuse franchit le seuil"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.15f, 1.f, Drill));
+
+	TArray<ASFGeode*> Geodes;
+	for (TActorIterator<ASFGeode> It(TestWorld.World); It; ++It)
+	{
+		Geodes.Add(*It);
+	}
+	if (!TestEqual(TEXT("1 géode"), Geodes.Num(), 1))
+	{
+		return false;
+	}
+	TestTrue(TEXT("Brillance de la foreuse"), ISFSellable::Execute_GetOreInstance(Geodes[0]).bShiny);
+	TestTrue(TEXT("Sort à la foreuse"), FVector::Dist(Geodes[0]->GetActorLocation(), Drill->GetActorLocation()) < 1000.f);
+	ASFGeode* DrillGeode = Geodes[0];
+
+	// La foreuse entame (chance 1), la pioche franchit le seuil (chance 0).
+	ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.1f, 1.f, Drill);
+	TestTrue(TEXT("La pioche franchit le seuil"), ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.15f, 0.f, nullptr));
+	for (TActorIterator<ASFGeode> It(TestWorld.World); It; ++It)
+	{
+		if (*It != DrillGeode)
+		{
+			TestFalse(TEXT("Brillance de la pioche"), ISFSellable::Execute_GetOreInstance(*It).bShiny);
+			TestTrue(TEXT("Sort au gisement"), FVector::Dist(It->GetActorLocation(), Deposit->GetActorLocation()) < 1000.f);
+		}
+	}
+	TestEqual(TEXT("PV communs"), Deposit->GetHealth(), MaxHealth * 0.45f);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// La foreuse détecte le gisement, s'arrête s'il est épuisé et reprend à la reformation.
+// ---------------------------------------------------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFDrillTest, "Spellforge.Mining.Drill.DetectionAndReformation", SFMiningTests::Flags)
 
 bool FSFDrillTest::RunTest(const FString& Parameters)
 {
@@ -194,13 +220,21 @@ bool FSFDrillTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Niveau trop haut : dernière valeur"), Drill->GetDamagePerSecondForLevel(9), 45.f);
 	TestEqual(TEXT("Brillance niveau 1"), Drill->GetShinyChanceForLevel(1), 0.10f);
 
-	TestFalse(TEXT("Rien sous la foreuse"), Drill->PerformDrillHit());
-	TestFalse(TEXT("Ne mine pas"), Drill->IsMining());
+	Drill->PerformDrillHit();
+	TestFalse(TEXT("Rien sous la foreuse"), Drill->IsMining());
 
 	Deposit->GetMesh()->SetStaticMesh(Cube);
 	Drill->PerformDrillHit();
 	TestTrue(TEXT("Gisement détecté"), Drill->IsMining());
 	TestTrue(TEXT("Gisement entamé"), Deposit->GetHealth() < Deposit->GetMaxHealth());
+
+	ISFMineable::Execute_ApplyMiningDamage(Deposit, Deposit->GetMaxHealth(), 0.f, nullptr);
+	TestFalse(TEXT("Épuisé : aucune géode"), Drill->PerformDrillHit());
+	TestFalse(TEXT("Épuisé : ne mine plus"), Drill->IsMining());
+
+	Deposit->AdvanceReformation(60.f);
+	Drill->PerformDrillHit();
+	TestTrue(TEXT("Reprend à la reformation"), Drill->IsMining());
 
 	Drill->SetDrillActive(false);
 	const float HealthBefore = Deposit->GetHealth();
@@ -242,7 +276,7 @@ bool FSFGeodeContractsTest::RunTest(const FString& Parameters)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// La réserve d'un gisement survit à la sauvegarde ; une sauvegarde vierge le remet à neuf.
+// Dégâts, épuisement et minuteur survivent à la sauvegarde ; une sauvegarde vierge remet à neuf.
 // ---------------------------------------------------------------------------------------------------------------------
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFDepositSaveTest, "Spellforge.Mining.Deposit.SaveRoundTrip", SFMiningTests::Flags)
 
@@ -254,22 +288,30 @@ bool FSFDepositSaveTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
-	Deposit->ReserveConfig = SFMiningTests::MakeConfig(ESFDepositRechargeMode::Reformation);
 	const float MaxHealth = Deposit->GetMaxHealth();
 
-	ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, nullptr);
 	ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth * 0.25f, 0.f, nullptr);
+	USFSaveGame* Damaged = NewObject<USFSaveGame>();
+	ISFSaveable::Execute_WriteToSave(Deposit, Damaged);
 
-	USFSaveGame* Save = NewObject<USFSaveGame>();
-	ISFSaveable::Execute_WriteToSave(Deposit, Save);
+	ISFMineable::Execute_ApplyMiningDamage(Deposit, MaxHealth, 0.f, nullptr);
+	Deposit->AdvanceReformation(40.f);
+	USFSaveGame* Depleted = NewObject<USFSaveGame>();
+	ISFSaveable::Execute_WriteToSave(Deposit, Depleted);
 
 	ISFSaveable::Execute_ReadFromSave(Deposit, NewObject<USFSaveGame>());
-	TestEqual(TEXT("Sauvegarde vierge : plein"), Deposit->GetRemainingUnits(), 3);
+	TestFalse(TEXT("Sauvegarde vierge : actif"), Deposit->IsDepleted());
 	TestEqual(TEXT("Sauvegarde vierge : intact"), Deposit->GetHealth(), MaxHealth);
 
-	ISFSaveable::Execute_ReadFromSave(Deposit, Save);
-	TestEqual(TEXT("Réserve restaurée"), Deposit->GetRemainingUnits(), 2);
+	ISFSaveable::Execute_ReadFromSave(Deposit, Damaged);
 	TestEqual(TEXT("PV restaurés"), Deposit->GetHealth(), MaxHealth * 0.75f);
+
+	ISFSaveable::Execute_ReadFromSave(Deposit, Depleted);
+	TestTrue(TEXT("Épuisement restauré"), Deposit->IsDepleted());
+	Deposit->AdvanceReformation(19.f);
+	TestTrue(TEXT("Minuteur restauré : 59 s"), Deposit->IsDepleted());
+	Deposit->AdvanceReformation(1.f);
+	TestFalse(TEXT("Reformé à 60 s"), Deposit->IsDepleted());
 	return true;
 }
 

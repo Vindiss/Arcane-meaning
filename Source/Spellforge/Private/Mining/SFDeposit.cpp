@@ -18,9 +18,15 @@ namespace SFDepositSave
 {
 	// Clés de l'enregistrement de sauvegarde d'un gisement.
 	const FName Category = TEXT("Deposit");
-	const FName ConsumedUnits = TEXT("ConsumedUnits");
-	const FName RechargeElapsed = TEXT("RechargeElapsed");
 	const FName DamageTaken = TEXT("DamageTaken");
+	const FName Depleted = TEXT("Depleted");
+	const FName ReformationElapsed = TEXT("ReformationElapsed");
+}
+
+namespace SFDepositRules
+{
+	// Tolérance sur les seuils, pour que des coups fractionnaires ne manquent pas une géode à une erreur d'arrondi près.
+	constexpr float ThresholdTolerance = 1.e-3f;
 }
 
 ASFDeposit::ASFDeposit()
@@ -41,8 +47,8 @@ ASFDeposit::ASFDeposit()
 	OreType = SFGameplayTags::Ore_Coal;
 	GeodeClass = ASFGeode::StaticClass();
 
-	// TODO-DESIGN : valeur provisoire (docs/balancing/propositions-demo.md §4, gisement de charbon)
-	ReserveConfig.Layers = { FSFDepositLayer(6, 1, 3), FSFDepositLayer(6, 3, 6), FSFDepositLayer(3, 6, 9) };
+	// TODO-DESIGN : valeur provisoire (seuils et puretés des couches)
+	DepositLayers = { FSFDepositLayer(0.67f, 1, 3), FSFDepositLayer(0.34f, 3, 6), FSFDepositLayer(0.f, 6, 9) };
 }
 
 void ASFDeposit::BeginPlay()
@@ -52,7 +58,7 @@ void ASFDeposit::BeginPlay()
 	UpdateCracks();
 	UpdateTickEnabled();
 
-	if (IsDepleted())
+	if (bDepleted)
 	{
 		OnDepositDepleted();
 	}
@@ -66,7 +72,7 @@ void ASFDeposit::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	AdvanceRecharge(DeltaSeconds);
+	AdvanceReformation(DeltaSeconds);
 }
 
 float ASFDeposit::GetMaxHealth() const
@@ -81,70 +87,75 @@ float ASFDeposit::GetMaxHealth() const
 
 float ASFDeposit::GetHealth() const
 {
-	return FMath::Max(0.f, GetMaxHealth() - DamageTaken);
+	return bDepleted ? 0.f : FMath::Max(0.f, GetMaxHealth() - DamageTaken);
+}
+
+int32 ASFDeposit::GetCurrentLayerIndex() const
+{
+	return bDepleted ? INDEX_NONE : FSFDepositLayer::FindIndexForHealthRatio(DepositLayers, GetHealth() / GetMaxHealth());
 }
 
 bool ASFDeposit::ApplyMiningDamage_Implementation(float Damage, float ShinyChance, AActor* Source)
 {
-	if (Damage <= 0.f || !OreType.IsValid() || ReserveConfig.GetCapacity() <= 0)
-	{
-		return false;
-	}
-
-	const ASFDrill* Drill = Cast<ASFDrill>(Source);
-	if (!Drill && IsDepleted())
+	if (bDepleted || Damage <= 0.f || !OreType.IsValid())
 	{
 		return false;
 	}
 
 	const float MaxHealth = GetMaxHealth();
-	if (DamageTaken + Damage < MaxHealth)
-	{
-		DamageTaken += Damage;
-		UpdateCracks();
-		OnDepositHit(GetHealth() / MaxHealth, Source);
-		return false;
-	}
-
-	// La couche donne la pureté ; la foreuse reste par défaut sur la première (voir ASFDrill::bFollowDepositLayer).
+	const float GeodeCost = FMath::Max(1.f, HPPerGeode);
+	const float PreviousDamage = DamageTaken;
 	const int32 PreviousLayerIndex = GetCurrentLayerIndex();
-	int32 PurityLayerIndex = PreviousLayerIndex;
-	if (PurityLayerIndex == INDEX_NONE || (Drill && !Drill->FollowsDepositLayer()))
-	{
-		PurityLayerIndex = 0;
-	}
-
-	const FSFOreInstance Ore(OreType, ReserveConfig.Layers[PurityLayerIndex].RollPurity(), FMath::FRand() < ShinyChance);
-
-	ASFGeode* Geode = Drill
-		? SpawnGeode(Ore, Drill->GetEjectPoint(), Drill->GetEjectSpeed())
-		: SpawnGeode(Ore, GeodeSpawnPoint, EjectSpeed);
-	if (!Geode)
-	{
-		return false;
-	}
 
 	// État mis à jour avant toute diffusion : un écouteur peut rappeler le gisement sans risque.
-	DamageTaken = 0.f;
-	const bool bConsumed = !Drill && Reserve.ConsumeUnit(ReserveConfig);
+	DamageTaken = FMath::Min(PreviousDamage + Damage, MaxHealth);
+	if (DamageTaken >= MaxHealth - SFDepositRules::ThresholdTolerance)
+	{
+		DamageTaken = MaxHealth;
+		bDepleted = true;
+		ReformationElapsed = 0.f;
+	}
+
+	// Une géode par seuil franchi ; le reste des dégâts compte déjà pour la suivante.
+	const int32 PreviousGeodes = FMath::FloorToInt32(PreviousDamage / GeodeCost + SFDepositRules::ThresholdTolerance);
+	const int32 TotalGeodes = FMath::FloorToInt32(DamageTaken / GeodeCost + SFDepositRules::ThresholdTolerance);
 
 	UpdateCracks();
-	OnDepositHit(0.f, Source);
-	OnGeodeExtracted(Geode, Source);
+	OnDepositHit(FMath::Max(0.f, MaxHealth - DamageTaken) / MaxHealth, Source);
 
-	if (const UGameInstance* GameInstance = GetGameInstance())
+	const ASFDrill* Drill = Cast<ASFDrill>(Source);
+	const USceneComponent* SpawnPoint = Drill ? Drill->GetEjectPoint() : GeodeSpawnPoint.Get();
+	const float SpawnSpeed = Drill ? Drill->GetEjectSpeed() : EjectSpeed;
+
+	bool bSpawned = false;
+	for (int32 GeodeIndex = PreviousGeodes; GeodeIndex < TotalGeodes; ++GeodeIndex)
 	{
-		if (USFEventsSubsystem* Events = GameInstance->GetSubsystem<USFEventsSubsystem>())
+		// La couche est celle de la tranche de PV qui a donné cette géode, quel que soit l'outil.
+		const float SliceStartRatio = 1.f - (GeodeIndex * GeodeCost) / MaxHealth;
+		const int32 LayerIndex = FSFDepositLayer::FindIndexForHealthRatio(DepositLayers, SliceStartRatio);
+		const int32 Purity = DepositLayers.IsValidIndex(LayerIndex) ? DepositLayers[LayerIndex].RollPurity() : 0;
+		const bool bShiny = ShinyChance >= 1.f || FMath::FRand() < ShinyChance;
+		const FSFOreInstance Ore(OreType, Purity, bShiny);
+
+		ASFGeode* Geode = SpawnGeode(Ore, SpawnPoint, SpawnSpeed);
+		if (!Geode)
 		{
-			Events->BroadcastOreMined(Ore, this);
+			continue;
+		}
+		bSpawned = true;
+		OnGeodeExtracted(Geode, Source);
+
+		if (const UGameInstance* GameInstance = GetGameInstance())
+		{
+			if (USFEventsSubsystem* Events = GameInstance->GetSubsystem<USFEventsSubsystem>())
+			{
+				Events->BroadcastOreMined(Ore, this);
+			}
 		}
 	}
 
-	if (bConsumed)
-	{
-		NotifyReserveChanged(PreviousLayerIndex);
-	}
-	return true;
+	NotifyHealthChanged(PreviousLayerIndex, false);
+	return bSpawned;
 }
 
 ASFGeode* ASFDeposit::SpawnGeode(const FSFOreInstance& Ore, const USceneComponent* Point, float Speed)
@@ -169,42 +180,47 @@ ASFGeode* ASFDeposit::SpawnGeode(const FSFOreInstance& Ore, const USceneComponen
 	return Geode;
 }
 
-void ASFDeposit::AdvanceRecharge(float DeltaSeconds)
+void ASFDeposit::AdvanceReformation(float DeltaSeconds)
 {
-	const int32 PreviousLayerIndex = GetCurrentLayerIndex();
-	if (!Reserve.Advance(ReserveConfig, DeltaSeconds))
+	if (!bDepleted || ReformationDelay <= 0.f || DeltaSeconds <= 0.f)
 	{
 		return;
 	}
 
-	// Un gisement reformé d'un bloc revient intact.
-	if (ReserveConfig.RechargeMode == ESFDepositRechargeMode::Reformation)
+	ReformationElapsed += DeltaSeconds;
+	if (ReformationElapsed < ReformationDelay)
 	{
-		DamageTaken = 0.f;
-		UpdateCracks();
+		return;
 	}
-	NotifyReserveChanged(PreviousLayerIndex);
+
+	bDepleted = false;
+	DamageTaken = 0.f;
+	ReformationElapsed = 0.f;
+
+	UpdateCracks();
+	NotifyHealthChanged(INDEX_NONE, true);
 }
 
-void ASFDeposit::NotifyReserveChanged(int32 PreviousLayerIndex)
+void ASFDeposit::NotifyHealthChanged(int32 PreviousLayerIndex, bool bWasDepleted)
 {
 	UpdateTickEnabled();
 
-	const int32 LayerIndex = GetCurrentLayerIndex();
-	if (LayerIndex == INDEX_NONE)
+	if (bDepleted)
 	{
-		if (PreviousLayerIndex != INDEX_NONE)
+		if (!bWasDepleted)
 		{
 			OnDepositDepleted();
 		}
 		return;
 	}
 
-	if (PreviousLayerIndex == INDEX_NONE)
+	if (bWasDepleted)
 	{
 		OnDepositRespawned();
 	}
-	if (PreviousLayerIndex != LayerIndex)
+
+	const int32 LayerIndex = GetCurrentLayerIndex();
+	if (bWasDepleted || LayerIndex != PreviousLayerIndex)
 	{
 		OnDepositLayerChanged(LayerIndex);
 	}
@@ -212,7 +228,7 @@ void ASFDeposit::NotifyReserveChanged(int32 PreviousLayerIndex)
 
 void ASFDeposit::UpdateCracks()
 {
-	const float CrackAmount = FMath::Clamp(DamageTaken / GetMaxHealth(), 0.f, 1.f);
+	const float CrackAmount = bDepleted ? 1.f : FMath::Clamp(DamageTaken / GetMaxHealth(), 0.f, 1.f);
 
 	TInlineComponentArray<UMeshComponent*> Meshes(this);
 	for (UMeshComponent* MeshComponent : Meshes)
@@ -223,7 +239,7 @@ void ASFDeposit::UpdateCracks()
 
 void ASFDeposit::UpdateTickEnabled()
 {
-	SetActorTickEnabled(Reserve.IsRecharging(ReserveConfig));
+	SetActorTickEnabled(bDepleted && ReformationDelay > 0.f);
 }
 
 void ASFDeposit::WriteToSave_Implementation(USFSaveGame* SaveGame)
@@ -237,9 +253,9 @@ void ASFDeposit::WriteToSave_Implementation(USFSaveGame* SaveGame)
 	Record.RecordId = USFSaveGame::MakeActorRecordId(this);
 	Record.Category = SFDepositSave::Category;
 	Record.Transform = GetActorTransform();
-	Record.Values.Add(SFDepositSave::ConsumedUnits, LexToString(Reserve.ConsumedUnits));
-	Record.Values.Add(SFDepositSave::RechargeElapsed, LexToString(Reserve.RechargeElapsed));
 	Record.Values.Add(SFDepositSave::DamageTaken, LexToString(DamageTaken));
+	Record.Values.Add(SFDepositSave::Depleted, LexToString(bDepleted));
+	Record.Values.Add(SFDepositSave::ReformationElapsed, LexToString(ReformationElapsed));
 	SaveGame->SetRecord(Record);
 }
 
@@ -251,24 +267,34 @@ void ASFDeposit::ReadFromSave_Implementation(const USFSaveGame* SaveGame)
 	}
 
 	const int32 PreviousLayerIndex = GetCurrentLayerIndex();
+	const bool bWasDepleted = bDepleted;
 
-	Reserve = FSFDepositReserve();
 	DamageTaken = 0.f;
+	bDepleted = false;
+	ReformationElapsed = 0.f;
 
 	FSFSaveRecord Record;
 	if (SaveGame->FindRecord(USFSaveGame::MakeActorRecordId(this), Record))
 	{
-		if (const FString* Value = Record.Values.Find(SFDepositSave::ConsumedUnits))
-		{
-			Reserve.ConsumedUnits = FMath::Clamp(FCString::Atoi(**Value), 0, ReserveConfig.GetCapacity());
-		}
-		if (const FString* Value = Record.Values.Find(SFDepositSave::RechargeElapsed))
-		{
-			Reserve.RechargeElapsed = FMath::Max(0.f, FCString::Atof(**Value));
-		}
+		const float MaxHealth = GetMaxHealth();
 		if (const FString* Value = Record.Values.Find(SFDepositSave::DamageTaken))
 		{
-			DamageTaken = FMath::Max(0.f, FCString::Atof(**Value));
+			DamageTaken = FMath::Clamp(FCString::Atof(**Value), 0.f, MaxHealth);
+		}
+		if (const FString* Value = Record.Values.Find(SFDepositSave::Depleted))
+		{
+			bDepleted = FCString::ToBool(**Value);
+		}
+		if (const FString* Value = Record.Values.Find(SFDepositSave::ReformationElapsed))
+		{
+			ReformationElapsed = FMath::Max(0.f, FCString::Atof(**Value));
+		}
+
+		// Les PV maximaux ont pu baisser depuis la sauvegarde : un gisement à 0 PV doit être épuisé.
+		if (bDepleted || DamageTaken >= MaxHealth)
+		{
+			bDepleted = true;
+			DamageTaken = MaxHealth;
 		}
 	}
 
@@ -276,6 +302,6 @@ void ASFDeposit::ReadFromSave_Implementation(const USFSaveGame* SaveGame)
 	if (HasActorBegunPlay())
 	{
 		UpdateCracks();
-		NotifyReserveChanged(PreviousLayerIndex);
+		NotifyHealthChanged(PreviousLayerIndex, bWasDepleted);
 	}
 }

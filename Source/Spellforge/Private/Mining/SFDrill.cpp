@@ -9,6 +9,7 @@
 #include "Core/SFProgressionSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "Mining/SFDeposit.h"
 
 ASFDrill::ASFDrill()
 {
@@ -133,8 +134,10 @@ bool ASFDrill::PerformDrillHit()
 	}
 
 	AActor* Target = FindMineableBelow();
-	SetMining(Target != nullptr);
-	if (!Target)
+	const ASFDeposit* Deposit = Cast<ASFDeposit>(Target);
+	const bool bCanMine = Target && !(Deposit && Deposit->IsDepleted());
+	SetMining(bCanMine);
+	if (!bCanMine)
 	{
 		return false;
 	}

@@ -16,10 +16,9 @@ class UArrowComponent;
 class UStaticMeshComponent;
 
 /**
- * Gisement : des PV (DT_Ores), et une réserve répartie en couches. Quand les PV tombent à 0, une géode sort et les PV
- * remontent au maximum. La pioche consomme une unité de réserve par géode, la foreuse (ASFDrill) n'en consomme pas.
- * Réserve vide : la pioche ne produit plus rien, la foreuse continue (GDD §7.2).
- * La réserve se recharge selon ReserveConfig (reformation d'un bloc ou unité par unité).
+ * Gisement : des PV maximaux (DT_Ores) que la pioche et les foreuses entament sur le même compteur.
+ * Une géode sort tous les HPPerGeode PV perdus ; l'excès de dégâts compte pour la suivante.
+ * La pureté vient de la couche, définie par les PV restants. À 0 PV le gisement est épuisé, puis se reforme en entier.
  */
 UCLASS()
 class SPELLFORGE_API ASFDeposit : public AActor, public ISFMineable, public ISFSaveable
@@ -31,61 +30,54 @@ public:
 	ASFDeposit();
 
 	/**
-	 * Inflige des dégâts d'extraction. Une seule géode au plus par coup (l'excès de dégâts est perdu).
+	 * Inflige des dégâts d'extraction. Un gros coup peut lâcher plusieurs géodes. Sans effet sur un gisement épuisé.
 	 * Appelée par la pioche (sf-02) et les foreuses.
 	 * @param Damage       Dégâts du coup.
-	 * @param ShinyChance  Probabilité (0-1) que la géode soit brillante.
-	 * @param Source       Auteur du coup ; une ASFDrill ne consomme pas la réserve, tout autre auteur la consomme.
-	 * @return true si une géode a été générée par ce coup.
+	 * @param ShinyChance  Probabilité (0-1) que chaque géode lâchée par ce coup soit brillante.
+	 * @param Source       Auteur du coup ; les géodes d'une ASFDrill sortent de son point d'éjection, sinon du gisement.
+	 * @return true si au moins une géode a été générée par ce coup.
 	 */
 	virtual bool ApplyMiningDamage_Implementation(float Damage, float ShinyChance, AActor* Source) override;
 
 	/**
-	 * Enregistre la réserve, la recharge en cours et les dégâts subis. Appelée par USFSaveSubsystem.
+	 * Enregistre les dégâts subis, l'épuisement et le minuteur de reformation. Appelée par USFSaveSubsystem.
 	 * @param SaveGame  Sauvegarde à remplir.
 	 */
 	virtual void WriteToSave_Implementation(USFSaveGame* SaveGame) override;
 
 	/**
-	 * Restaure l'état sauvegardé ; sans enregistrement, le gisement redevient plein et intact.
+	 * Restaure l'état sauvegardé ; sans enregistrement, le gisement redevient intact.
 	 * Appelée par USFSaveSubsystem (chargement, nouvelle partie).
 	 * @param SaveGame  Sauvegarde à lire.
 	 */
 	virtual void ReadFromSave_Implementation(const USFSaveGame* SaveGame) override;
 
 	/**
-	 * Fait avancer la recharge tant qu'elle est en cours.
+	 * Fait avancer le minuteur de reformation tant que le gisement est épuisé.
 	 * @param DeltaSeconds  Temps écoulé.
 	 */
 	virtual void Tick(float DeltaSeconds) override;
 
 	/**
-	 * Fait avancer la recharge de la réserve (utilisée par Tick, et utile en test ou pour une ancre temporelle).
+	 * Fait avancer le minuteur de reformation (utilisée par Tick, et utile en test ou pour une ancre temporelle).
 	 * @param DeltaSeconds  Temps écoulé.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Mining")
-	void AdvanceRecharge(float DeltaSeconds);
+	void AdvanceReformation(float DeltaSeconds);
 
 	/**
-	 * Unités encore disponibles à la pioche.
-	 * @return Unités restantes.
+	 * Indique si le gisement est épuisé.
+	 * @return true s'il ne prend plus de dégâts en attendant sa reformation.
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Mining")
-	int32 GetRemainingUnits() const { return Reserve.GetRemaining(ReserveConfig); }
+	bool IsDepleted() const { return bDepleted; }
 
 	/**
-	 * Indique si la réserve est vide.
-	 * @return true si la pioche ne peut plus rien extraire.
+	 * Couche en cours, d'après les PV restants.
+	 * @return Indice dans DepositLayers, ou -1 si le gisement est épuisé ou sans couche.
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Mining")
-	bool IsDepleted() const { return Reserve.IsEmpty(ReserveConfig); }
-
-	/**
-	 * Couche en cours d'extraction.
-	 * @return Indice dans ReserveConfig.Layers, ou -1 si la réserve est vide.
-	 */
-	UFUNCTION(BlueprintPure, Category = "SpellForge|Mining")
-	int32 GetCurrentLayerIndex() const { return Reserve.GetCurrentLayerIndex(ReserveConfig); }
+	int32 GetCurrentLayerIndex() const;
 
 	/**
 	 * PV maximaux, lus dans DT_Ores (DepositHP) ou FallbackMaxHealth si le minerai est absent de la table.
@@ -95,8 +87,8 @@ public:
 	float GetMaxHealth() const;
 
 	/**
-	 * PV restants avant la prochaine géode.
-	 * @return PV dans ]0, GetMaxHealth()].
+	 * PV restants du gisement.
+	 * @return PV dans [0, GetMaxHealth()] ; 0 si épuisé.
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Mining")
 	float GetHealth() const;
@@ -108,28 +100,39 @@ public:
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Mining")
 	UStaticMeshComponent* GetMesh() const { return Mesh; }
 
-	/** Réglages de la réserve (couches et recharge), modifiables gisement par gisement. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining")
-	FSFDepositReserveConfig ReserveConfig;
-
 	/** Minerai du gisement (nom de ligne de DT_Ores). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining", meta = (Categories = "Ore"))
 	FGameplayTag OreType;
 
+	/** PV à perdre pour lâcher une géode. */
+	// TODO-DESIGN : valeur provisoire (coût d'une géode de charbon, GDD §7.3)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining", meta = (ClampMin = "1"))
+	float HPPerGeode = 100.f;
+
+	/** Couches, de la surface (seuil de PV le plus haut) à la plus profonde. */
+	// TODO-DESIGN : valeur provisoire (seuils et puretés)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining")
+	TArray<FSFDepositLayer> DepositLayers;
+
+	/** Secondes entre l'épuisement et la reformation (0 ou moins : jamais). */
+	// TODO-DESIGN : valeur provisoire
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining", meta = (Units = "s"))
+	float ReformationDelay = 60.f;
+
 protected:
-	/** Applique les fissures, signale l'état initial aux Blueprints et active la recharge si besoin. */
+	/** Applique les fissures, signale l'état initial aux Blueprints et active le minuteur de reformation si besoin. */
 	virtual void BeginPlay() override;
 
 	/**
 	 * Event Blueprint : le gisement vient de recevoir un coup (VFX, sons). Déclenché par ApplyMiningDamage.
-	 * @param HealthRatio  PV restants entre 0 et 1 (0 : le coup produit une géode).
+	 * @param HealthRatio  PV restants du gisement entre 0 et 1.
 	 * @param Source       Auteur du coup.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Mining")
 	void OnDepositHit(float HealthRatio, AActor* Source);
 
 	/**
-	 * Event Blueprint : une géode vient de sortir (débris, son). Déclenché par ApplyMiningDamage.
+	 * Event Blueprint : une géode vient de sortir (débris, son). Déclenché par ApplyMiningDamage, une fois par géode.
 	 * @param Geode   Géode créée.
 	 * @param Source  Auteur du coup.
 	 */
@@ -137,18 +140,18 @@ protected:
 	void OnGeodeExtracted(ASFGeode* Geode, AActor* Source);
 
 	/**
-	 * Event Blueprint : la couche en cours a changé (échange des meshes). Déclenché au BeginPlay, après une extraction,
-	 * une recharge ou un chargement. N'est pas déclenché quand la réserve se vide (voir OnDepositDepleted).
-	 * @param LayerIndex  Nouvelle couche (indice dans ReserveConfig.Layers).
+	 * Event Blueprint : la couche en cours a changé (échange des meshes). Déclenché au BeginPlay, après un coup,
+	 * une reformation ou un chargement. N'est pas déclenché à l'épuisement (voir OnDepositDepleted).
+	 * @param LayerIndex  Nouvelle couche (indice dans DepositLayers).
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Mining")
 	void OnDepositLayerChanged(int32 LayerIndex);
 
-	/** Event Blueprint : la réserve est vide. Déclenché après la dernière extraction, ou au BeginPlay / chargement. */
+	/** Event Blueprint : les PV sont à 0. Déclenché par le coup qui épuise le gisement, ou au BeginPlay / chargement. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Mining")
 	void OnDepositDepleted();
 
-	/** Event Blueprint : un gisement vide redevient exploitable. Déclenché par la recharge ou un chargement. */
+	/** Event Blueprint : un gisement épuisé est reformé. Déclenché par le minuteur de reformation ou un chargement. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Mining")
 	void OnDepositRespawned();
 
@@ -169,21 +172,21 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining", meta = (ClampMin = "0"))
 	float EjectSpeed = 300.f;
 
-	/** PV utilisés si DT_Ores ne fournit pas de DepositHP pour ce minerai. */
+	/** PV maximaux utilisés si DT_Ores ne fournit pas de DepositHP pour ce minerai. */
 	// TODO-DESIGN : valeur provisoire
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Mining", meta = (ClampMin = "1"))
-	float FallbackMaxHealth = 100.f;
+	float FallbackMaxHealth = 1500.f;
 
-	/** Paramètre matériau des fissures : 0 intact, 1 presque brisé. Appliqué à tous les meshes de l'acteur. */
+	/** Paramètre matériau des fissures : 0 intact, 1 épuisé. Appliqué à tous les meshes de l'acteur. */
 	UPROPERTY(EditDefaultsOnly, Category = "SpellForge|Mining|Visuals")
 	FName CrackParameterName = TEXT("CrackAmount");
 
 private:
 	/**
 	 * Crée une géode à un point de sortie et la projette.
-	 * @param Ore       Minerai de la géode.
-	 * @param Point     Composant dont la position et l'axe avant donnent la sortie.
-	 * @param Speed     Vitesse de sortie (cm/s).
+	 * @param Ore    Minerai de la géode.
+	 * @param Point  Composant dont la position et l'axe avant donnent la sortie.
+	 * @param Speed  Vitesse de sortie (cm/s).
 	 * @return Géode créée, ou nul si la création a échoué.
 	 */
 	ASFGeode* SpawnGeode(const FSFOreInstance& Ore, const USceneComponent* Point, float Speed);
@@ -191,19 +194,25 @@ private:
 	/** Met à jour le paramètre de fissures selon les PV restants. */
 	void UpdateCracks();
 
-	/** Active le Tick uniquement quand une recharge est en cours. */
+	/** Active le Tick uniquement quand une reformation est attendue. */
 	void UpdateTickEnabled();
 
 	/**
-	 * Déclenche les events de couche, d'épuisement et de réapparition après un changement de réserve.
-	 * @param PreviousLayerIndex  Couche avant le changement (INDEX_NONE si la réserve était vide).
+	 * Déclenche les events de couche, d'épuisement et de reformation après un changement des PV.
+	 * @param PreviousLayerIndex  Couche avant le changement.
+	 * @param bWasDepleted        Épuisement avant le changement.
 	 */
-	void NotifyReserveChanged(int32 PreviousLayerIndex);
+	void NotifyHealthChanged(int32 PreviousLayerIndex, bool bWasDepleted);
 
-	/** État de la réserve. */
+	/** Dégâts cumulés depuis la dernière reformation (0 : gisement intact). */
 	UPROPERTY(VisibleInstanceOnly, Category = "SpellForge|Mining")
-	FSFDepositReserve Reserve;
-
-	/** Dégâts accumulés depuis la dernière géode (0 : gisement intact). */
 	float DamageTaken = 0.f;
+
+	/** Vrai entre l'épuisement et la reformation. */
+	UPROPERTY(VisibleInstanceOnly, Category = "SpellForge|Mining")
+	bool bDepleted = false;
+
+	/** Temps écoulé depuis l'épuisement, en secondes. */
+	UPROPERTY(VisibleInstanceOnly, Category = "SpellForge|Mining")
+	float ReformationElapsed = 0.f;
 };

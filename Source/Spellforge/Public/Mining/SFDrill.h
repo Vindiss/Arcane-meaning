@@ -12,8 +12,8 @@ class UStaticMeshComponent;
 
 /**
  * Foreuse : frappe à intervalle régulier le gisement (ISFMineable) situé sous elle.
- * Elle ne consomme pas la réserve du gisement. Dégâts et chance de brillance suivent les améliorations
- * Upgrade.Drill.Damage et Upgrade.Drill.Shiny.
+ * Ses dégâts s'ajoutent à ceux de la pioche sur le même gisement. Sur un gisement épuisé, elle reste en place et
+ * reprend à la reformation. Dégâts et chance de brillance suivent Upgrade.Drill.Damage et Upgrade.Drill.Shiny.
  */
 UCLASS()
 class SPELLFORGE_API ASFDrill : public AActor
@@ -46,7 +46,7 @@ public:
 	bool IsDrillActive() const { return bDrillActive; }
 
 	/**
-	 * Indique si le dernier coup a touché un gisement (animations, sons).
+	 * Indique si le dernier coup a touché un gisement non épuisé (animations, sons).
 	 * @return true si la foreuse est en train de miner.
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Drill")
@@ -69,12 +69,6 @@ public:
 	float GetShinyChanceForLevel(int32 Level) const;
 
 	/**
-	 * Indique si la pureté suit la couche en cours du gisement.
-	 * @return false : pureté de la première couche.
-	 */
-	bool FollowsDepositLayer() const { return bFollowDepositLayer; }
-
-	/**
 	 * Point d'éjection des géodes forées.
 	 * @return Composant dont l'axe avant donne la direction.
 	 */
@@ -92,7 +86,7 @@ protected:
 
 	/**
 	 * Event Blueprint : la foreuse commence ou cesse de miner (sons, animation). Déclenché par PerformDrillHit et SetDrillActive.
-	 * @param bNowMining  true si un gisement est touché.
+	 * @param bNowMining  true si un gisement non épuisé est touché.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Drill")
 	void OnDrillMiningChanged(bool bNowMining);
@@ -132,11 +126,6 @@ protected:
 	// TODO-DESIGN : valeur provisoire
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "SpellForge|Drill", meta = (ClampMin = "0"))
 	float EjectSpeed = 300.f;
-
-	/** Faux : pureté de la première couche. Vrai : pureté de la couche en cours du gisement. */
-	// TODO-DESIGN : valeur provisoire
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Drill")
-	bool bFollowDepositLayer = false;
 
 	/** Foreuse allumée au démarrage. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Drill")
