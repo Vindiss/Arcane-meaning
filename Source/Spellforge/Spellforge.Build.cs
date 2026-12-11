@@ -7,17 +7,25 @@ public class Spellforge : ModuleRules
 	public Spellforge(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] {  });
+		// Les en-têtes publics peuvent exposer des types de ces modules (contrats partagés entre agents).
+		PublicDependencyModuleNames.AddRange(new string[]
+		{
+			"Core",
+			"CoreUObject",
+			"Engine",
+			"InputCore",
+			"EnhancedInput",
+			"GameplayTags",
+			"PhysicsCore",
+			"UMG",
+			"Niagara",
+			"DeveloperSettings"
+		});
 
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-		
-		// Uncomment if you are using online features
-		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
+		PrivateDependencyModuleNames.AddRange(new string[] { });
 
-		// To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
+		// Racines d'include : permet d'écrire #include "Core/SFCoreTypes.h" depuis n'importe quel dossier du module.
+		PublicIncludePaths.Add(ModuleDirectory + "/Public");
 	}
 }
