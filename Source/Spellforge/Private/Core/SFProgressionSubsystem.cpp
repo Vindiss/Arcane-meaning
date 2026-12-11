@@ -54,12 +54,20 @@ int32 USFProgressionSubsystem::RegisterDelivery(const FSFOreInstance& Ore)
 		return 0;
 	}
 
-	int32 Credited = 0;
+	/** Avancement à diffuser une fois la boucle terminée. */
+	struct FProgressEvent
+	{
+		FName ItemId;
+		int32 Delivered;
+		int32 Required;
+	};
+	TArray<FProgressEvent> ProgressEvents;
 	TArray<FName> NewlyUnlocked;
 
-	for (const TPair<FName, FSFDeliveryObjective>& Pair : Objectives)
+	// 1. Mise à jour de l'état, sans aucune diffusion : un écouteur ne peut pas invalider l'itération.
+	for (TPair<FName, FSFDeliveryObjective>& Pair : Objectives)
 	{
-		const FName& ItemId = Pair.Key;
+		const FName ItemId = Pair.Key;
 		const FSFDeliveryObjective& Objective = Pair.Value;
 
 		if (UnlockedItems.Contains(ItemId) || !Objective.IsSatisfiedBy(Ore))
@@ -67,10 +75,8 @@ int32 USFProgressionSubsystem::RegisterDelivery(const FSFOreInstance& Ore)
 			continue;
 		}
 
-		int32& Delivered = ObjectiveProgress.FindOrAdd(ItemId);
-		++Delivered;
-		++Credited;
-		OnObjectiveProgressChanged.Broadcast(ItemId, Delivered, Objective.Quantity);
+		const int32 Delivered = ++ObjectiveProgress.FindOrAdd(ItemId);
+		ProgressEvents.Add({ ItemId, Delivered, Objective.Quantity });
 
 		if (Delivered >= Objective.Quantity)
 		{
@@ -78,13 +84,17 @@ int32 USFProgressionSubsystem::RegisterDelivery(const FSFOreInstance& Ore)
 		}
 	}
 
-	// Déblocage hors de la boucle : un écouteur d'OnItemUnlocked peut rappeler RegisterObjective.
+	// 2. Diffusions, sur des copies : les écouteurs peuvent rappeler RegisterDelivery ou RegisterObjective.
+	for (const FProgressEvent& Event : ProgressEvents)
+	{
+		OnObjectiveProgressChanged.Broadcast(Event.ItemId, Event.Delivered, Event.Required);
+	}
 	for (const FName& ItemId : NewlyUnlocked)
 	{
 		UnlockItem(ItemId);
 	}
 
-	return Credited;
+	return ProgressEvents.Num();
 }
 
 int32 USFProgressionSubsystem::GetObjectiveProgress(FName ItemId) const
@@ -123,6 +133,21 @@ void USFProgressionSubsystem::UnlockItem(FName ItemId)
 	}
 }
 
+int32 USFProgressionSubsystem::RegisterPurchase(FName ItemId)
+{
+	if (ItemId.IsNone())
+	{
+		return 0;
+	}
+	return ++PurchaseCounts.FindOrAdd(ItemId);
+}
+
+int32 USFProgressionSubsystem::GetPurchaseCount(FName ItemId) const
+{
+	const int32* Count = PurchaseCounts.Find(ItemId);
+	return Count ? *Count : 0;
+}
+
 int32 USFProgressionSubsystem::GetUpgradeLevel(FGameplayTag UpgradeTag) const
 {
 	const int32* Level = UpgradeLevels.Find(UpgradeTag);
@@ -152,6 +177,7 @@ void USFProgressionSubsystem::WriteToSave_Implementation(USFSaveGame* SaveGame)
 	{
 		SaveGame->ObjectiveProgress = ObjectiveProgress;
 		SaveGame->UnlockedItems = UnlockedItems;
+		SaveGame->PurchaseCounts = PurchaseCounts;
 		SaveGame->UpgradeLevels = UpgradeLevels;
 	}
 }
@@ -164,6 +190,7 @@ void USFProgressionSubsystem::ReadFromSave_Implementation(const USFSaveGame* Sav
 	}
 
 	ObjectiveProgress = SaveGame->ObjectiveProgress;
+	PurchaseCounts = SaveGame->PurchaseCounts;
 
 	// Les articles sans livraison restent débloqués d'office, même s'ils sont absents de la sauvegarde.
 	UnlockedItems = SaveGame->UnlockedItems;

@@ -79,6 +79,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, SaveGame, Category = "SpellForge|Save|Progression")
 	TSet<FName> UnlockedItems;
 
+	/** Exemplaires achetés par article de boutique (USFProgressionSubsystem). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, SaveGame, Category = "SpellForge|Save|Progression")
+	TMap<FName, int32> PurchaseCounts;
+
 	/** Niveau de chaque amélioration (USFProgressionSubsystem). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, SaveGame, Category = "SpellForge|Save|Progression")
 	TMap<FGameplayTag, int32> UpgradeLevels;

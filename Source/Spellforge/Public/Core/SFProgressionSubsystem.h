@@ -74,7 +74,9 @@ public:
 
 	/**
 	 * Compte une livraison de minerai pour tous les objectifs non atteints qu'elle satisfait
-	 * (type correspondant et pureté >= MinPurity). Diffuse OnObjectiveProgressChanged, puis OnItemUnlocked si un objectif est atteint.
+	 * (type correspondant et pureté >= MinPurity), une seule fois par objectif.
+	 * Les délégués sont diffusés après la mise à jour de tous les objectifs : OnObjectiveProgressChanged pour chacun,
+	 * puis OnItemUnlocked pour chaque objectif atteint. Un écouteur peut donc rappeler cette fonction sans risque.
 	 * Appelée par la zone de livraison de la boutique (sf-05).
 	 * @param Ore  Minerai livré.
 	 * @return Nombre d'objectifs qui ont compté cette livraison.
@@ -115,6 +117,23 @@ public:
 	void UnlockItem(FName ItemId);
 
 	/**
+	 * Enregistre l'achat d'un exemplaire d'un article (pour le prix progressif, voir USFOreLibrary::ComputeShopItemPrice).
+	 * N'encaisse rien et n'accorde pas l'amélioration : la boutique (sf-05) appelle TrySpend et SetUpgradeLevel.
+	 * @param ItemId  Identifiant de l'article acheté.
+	 * @return Nombre d'exemplaires achetés après cet achat.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpellForge|Progression")
+	int32 RegisterPurchase(FName ItemId);
+
+	/**
+	 * Nombre d'exemplaires déjà achetés d'un article.
+	 * @param ItemId  Identifiant de l'article.
+	 * @return Exemplaires achetés (0 si jamais acheté).
+	 */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Progression")
+	int32 GetPurchaseCount(FName ItemId) const;
+
+	/**
 	 * Niveau actuel d'une amélioration.
 	 * @param UpgradeTag  Tag de l'amélioration (Upgrade.*).
 	 * @return Niveau (0 si jamais achetée).
@@ -131,14 +150,15 @@ public:
 	void SetUpgradeLevel(FGameplayTag UpgradeTag, int32 NewLevel);
 
 	/**
-	 * Écrit progression des objectifs, articles débloqués et améliorations. Appelée par USFSaveSubsystem.
+	 * Écrit progression des objectifs, articles débloqués, achats et améliorations. Appelée par USFSaveSubsystem.
 	 * @param SaveGame  Sauvegarde à remplir.
 	 */
 	virtual void WriteToSave_Implementation(USFSaveGame* SaveGame) override;
 
 	/**
-	 * Restaure progression, articles débloqués et améliorations. Diffuse OnUpgradeChanged pour chaque niveau modifié.
-	 * Appelée par USFSaveSubsystem.
+	 * Remplace progression, articles débloqués, achats et améliorations par ceux de la sauvegarde
+	 * (une sauvegarde vierge remet tout à zéro). Diffuse OnUpgradeChanged pour chaque niveau modifié.
+	 * Appelée par USFSaveSubsystem (chargement, nouvelle partie).
 	 * @param SaveGame  Sauvegarde à lire.
 	 */
 	virtual void ReadFromSave_Implementation(const USFSaveGame* SaveGame) override;
@@ -167,6 +187,10 @@ private:
 	/** Articles débloqués. */
 	UPROPERTY(Transient)
 	TSet<FName> UnlockedItems;
+
+	/** Exemplaires achetés par article. */
+	UPROPERTY(Transient)
+	TMap<FName, int32> PurchaseCounts;
 
 	/** Niveau de chaque amélioration achetée. */
 	UPROPERTY(Transient)
