@@ -8,7 +8,7 @@
 #include "Core/SFDataTableRows.h"
 #include "SFOreLibrary.generated.h"
 
-/** Fonctions statiques utilisables en C++ et en Blueprint pour créer et tester des minerais. */
+/** Fonctions statiques utilisables en C++ et en Blueprint pour créer et tester des minerais, et calculer le prix d'un article. */
 UCLASS()
 class SPELLFORGE_API USFOreLibrary : public UBlueprintFunctionLibrary
 {
@@ -51,4 +51,13 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Ore", meta = (Categories = "Ore,Item"))
 	static bool GetOreDefinition(FGameplayTag OreType, FSFOreDefinition& OutDefinition);
+
+	/**
+	 * Prix du prochain exemplaire d'un article de boutique : Price × PricePerPurchaseMultiplier ^ PurchaseCount, arrondi.
+	 * @param ShopItem       Ligne de DT_ShopItems.
+	 * @param PurchaseCount  Exemplaires déjà achetés (USFProgressionSubsystem::GetPurchaseCount).
+	 * @return Prix à payer (>= 0).
+	 */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Shop")
+	static int64 ComputeShopItemPrice(const FSFShopItemRow& ShopItem, int32 PurchaseCount);
 };

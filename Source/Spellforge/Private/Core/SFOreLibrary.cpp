@@ -39,3 +39,8 @@ bool USFOreLibrary::GetOreDefinition(FGameplayTag OreType, FSFOreDefinition& Out
 	}
 	return false;
 }
+
+int64 USFOreLibrary::ComputeShopItemPrice(const FSFShopItemRow& ShopItem, int32 PurchaseCount)
+{
+	return ShopItem.ComputePrice(PurchaseCount);
+}

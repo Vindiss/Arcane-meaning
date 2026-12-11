@@ -28,10 +28,12 @@ struct SPELLFORGE_API FSFOreDefinition : public FTableRowBase
 	int32 Floor = 1;
 
 	/** Points de vie d'un gisement de ce minerai. */
+	// TODO-DESIGN : valeur provisoire (à remplacer par DT_Ores, voir docs/balancing/DT_Ores.csv)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Ore", meta = (ClampMin = "0"))
 	float DepositHP = 100.f;
 
 	/** Masse physique d'une géode, en kg. */
+	// TODO-DESIGN : valeur provisoire (à remplacer par DT_Ores, voir docs/balancing/DT_Ores.csv)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Ore", meta = (ClampMin = "0"))
 	float Mass = 10.f;
 
@@ -94,6 +96,22 @@ struct SPELLFORGE_API FSFShopItemRow : public FTableRowBase
 	TSoftClassPtr<AActor> ItemClass;
 
 	/**
+	 * Multiplicateur de prix appliqué à chaque exemplaire déjà acheté : prix = Price × PricePerPurchaseMultiplier ^ achats.
+	 * 1.0 : prix fixe. Voir USFOreLibrary::ComputeShopItemPrice.
+	 */
+	// TODO-DESIGN : valeur provisoire (2.0 proposé pour l'extracteur automatique, 1.0 ailleurs)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Shop", meta = (ClampMin = "0"))
+	float PricePerPurchaseMultiplier = 1.f;
+
+	/** Amélioration accordée par l'achat (Upgrade.*). Vide : l'article n'accorde aucune amélioration. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Shop", meta = (Categories = "Upgrade"))
+	FGameplayTag GrantedUpgradeTag;
+
+	/** Niveau d'amélioration atteint après l'achat (à passer à USFProgressionSubsystem::SetUpgradeLevel). Ignoré si GrantedUpgradeTag est vide. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Shop", meta = (ClampMin = "0"))
+	int32 GrantedUpgradeLevel = 0;
+
+	/**
 	 * Identifiant effectif de l'article.
 	 * @param RowName  Nom de la ligne dans la DataTable.
 	 * @return ItemId s'il est renseigné, sinon RowName.
@@ -101,5 +119,26 @@ struct SPELLFORGE_API FSFShopItemRow : public FTableRowBase
 	FName GetEffectiveItemId(FName RowName) const
 	{
 		return ItemId.IsNone() ? RowName : ItemId;
+	}
+
+	/**
+	 * Indique si l'achat accorde une amélioration.
+	 * @return true si GrantedUpgradeTag est valide.
+	 */
+	bool GrantsUpgrade() const
+	{
+		return GrantedUpgradeTag.IsValid();
+	}
+
+	/**
+	 * Prix du prochain exemplaire : Price × PricePerPurchaseMultiplier ^ PurchaseCount, arrondi.
+	 * @param PurchaseCount  Nombre d'exemplaires déjà achetés (voir USFProgressionSubsystem::GetPurchaseCount).
+	 * @return Prix (>= 0), plafonné à 10^18 pour éviter tout dépassement.
+	 */
+	int64 ComputePrice(int32 PurchaseCount) const
+	{
+		const double Multiplier = FMath::Pow(static_cast<double>(FMath::Max(0.f, PricePerPurchaseMultiplier)), static_cast<double>(FMath::Max(0, PurchaseCount)));
+		const double Value = static_cast<double>(FMath::Max(0, Price)) * Multiplier;
+		return FMath::RoundToInt64(FMath::Clamp(Value, 0.0, 1.0e18));
 	}
 };
