@@ -52,7 +52,7 @@ int64 USFEconomySubsystem::ComputeSellValue(const FSFOreInstance& Ore) const
 
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
 
-	const UDataTable* Table = CachedOresTable ? CachedOresTable.Get() : Settings->OresTable.LoadSynchronous();
+	const UDataTable* Table = (CachedOresTable || bSellValueSourcesOverridden) ? CachedOresTable.Get() : Settings->OresTable.LoadSynchronous();
 	if (!Table)
 	{
 		return 0;
@@ -64,12 +64,19 @@ int64 USFEconomySubsystem::ComputeSellValue(const FSFOreInstance& Ore) const
 		return 0;
 	}
 
-	const UCurveFloat* PurityCurve = CachedPurityCurve ? CachedPurityCurve.Get() : Settings->PurityMultiplierCurve.LoadSynchronous();
+	const UCurveFloat* PurityCurve = (CachedPurityCurve || bSellValueSourcesOverridden) ? CachedPurityCurve.Get() : Settings->PurityMultiplierCurve.LoadSynchronous();
 	const double PurityFactor = PurityCurve ? PurityCurve->GetFloatValue(static_cast<float>(Ore.GetClampedPurity())) : 1.0;
 	const double ShinyFactor = Ore.bShiny ? Settings->ShinyMultiplier : 1.0;
 
 	const double Value = static_cast<double>(Definition->BasePrice) * PurityFactor * ShinyFactor;
 	return FMath::Max<int64>(0, FMath::RoundToInt64(Value));
+}
+
+void USFEconomySubsystem::SetSellValueSources(UDataTable* OresTable, UCurveFloat* PurityCurve)
+{
+	CachedOresTable = OresTable;
+	CachedPurityCurve = PurityCurve;
+	bSellValueSourcesOverridden = true;
 }
 
 void USFEconomySubsystem::WriteToSave_Implementation(USFSaveGame* SaveGame)

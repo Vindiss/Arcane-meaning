@@ -84,13 +84,22 @@ public:
 	int64 ComputeSellValue(const FSFOreInstance& Ore) const;
 
 	/**
+	 * Remplace la table des minerais et la courbe de pureté lues dans les réglages projet.
+	 * Sert aux tests d'automatisation et aux outils de debug ; en jeu, les réglages projet suffisent.
+	 * @param OresTable    Table de lignes FSFOreDefinition (nullptr : aucune table, toute valeur vaut 0).
+	 * @param PurityCurve  Courbe de pureté (nullptr : facteur 1.0).
+	 */
+	void SetSellValueSources(UDataTable* OresTable, UCurveFloat* PurityCurve);
+
+	/**
 	 * Écrit Money et TotalMoneyEarned dans la sauvegarde. Appelée par USFSaveSubsystem.
 	 * @param SaveGame  Sauvegarde à remplir.
 	 */
 	virtual void WriteToSave_Implementation(USFSaveGame* SaveGame) override;
 
 	/**
-	 * Restaure Money et TotalMoneyEarned depuis la sauvegarde, puis diffuse OnMoneyChanged. Appelée par USFSaveSubsystem.
+	 * Remplace Money et TotalMoneyEarned par ceux de la sauvegarde (une sauvegarde vierge remet à zéro),
+	 * puis diffuse OnMoneyChanged si le solde change. Appelée par USFSaveSubsystem (chargement, nouvelle partie).
 	 * @param SaveGame  Sauvegarde à lire.
 	 */
 	virtual void ReadFromSave_Implementation(const USFSaveGame* SaveGame) override;
@@ -119,4 +128,7 @@ private:
 	/** Courbe de pureté gardée en mémoire (réglages projet > PurityMultiplierCurve). */
 	UPROPERTY(Transient)
 	TObjectPtr<UCurveFloat> CachedPurityCurve;
+
+	/** Vrai si SetSellValueSources a été appelée : les réglages projet ne sont plus consultés. */
+	bool bSellValueSourcesOverridden = false;
 };
