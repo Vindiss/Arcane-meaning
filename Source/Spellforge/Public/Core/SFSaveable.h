@@ -21,6 +21,14 @@ class USFSaveable : public UInterface
  *  - chaque UGameInstanceSubsystem qui l'implémente ;
  *  - chaque acteur du monde de jeu qui l'implémente ;
  *  - chaque objet enregistré via USFSaveSubsystem::RegisterSaveable.
+ *
+ * Règles pour les implémentations :
+ *  - ReadFromSave REMPLACE l'état de l'objet par celui de la sauvegarde. Une sauvegarde vierge (pas de champ, pas
+ *    d'enregistrement pour l'objet) doit ramener l'objet à son état de nouvelle partie : c'est ainsi que
+ *    USFSaveSubsystem::DeleteSaveGame remet le jeu à zéro.
+ *  - Ne jamais vider son état dans Deinitialize (subsystems) ni dans EndPlay / Destroyed (acteurs) : l'ordre de
+ *    fermeture n'est pas garanti, et la sauvegarde de fermeture peut lire l'objet après coup.
+ *  - Les acteurs sont collectés au début de la destruction de leur monde (avant EndPlay), puis ignorés.
  */
 class SPELLFORGE_API ISFSaveable
 {

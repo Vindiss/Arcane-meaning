@@ -20,6 +20,13 @@ namespace SFSave
 	{
 		return IsValid(Object) && Object->GetClass()->ImplementsInterface(USFSaveable::StaticClass());
 	}
+
+	/** Vrai si l'objet appartient à un monde en cours de destruction (son état a déjà été collecté avant EndPlay). */
+	static bool IsInTearingDownWorld(const UObject* Object)
+	{
+		const UWorld* World = Object ? Object->GetWorld() : nullptr;
+		return World && World->bIsTearingDown;
+	}
 }
 
 void USFSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -46,6 +53,7 @@ void USFSaveSubsystem::Deinitialize()
 	FWorldDelegates::OnWorldBeginTearDown.Remove(WorldTearDownHandle);
 
 	// Sauvegarde à la fermeture. Si le premier monde n'a jamais démarré, on n'écrase pas le fichier avec un état vide.
+	// Les acteurs du monde fermé ne sont pas recollectés : HandleWorldBeginTearDown les a copiés avant leur EndPlay.
 	if (!bPendingInitialApply)
 	{
 		SaveGame();
@@ -57,6 +65,15 @@ void USFSaveSubsystem::Deinitialize()
 
 bool USFSaveSubsystem::SaveGame()
 {
+	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
+
+	if (bWriteBlocked)
+	{
+		UE_LOG(LogSFSave, Error, TEXT("Sauvegarde '%s' bloquée : le fichier existant est illisible et n'a pas pu être copié en secours."), *Settings->SaveSlotName);
+		OnSaveCompleted.Broadcast(CurrentSave, false);
+		return false;
+	}
+
 	if (bPendingInitialApply)
 	{
 		// Évite d'écraser la sauvegarde disque avec l'état vierge des subsystems.
@@ -65,11 +82,12 @@ bool USFSaveSubsystem::SaveGame()
 
 	OnBeforeSave.Broadcast(CurrentSave);
 
-	CollectFromSubsystemsAndRegistered();
+	CollectFromSubsystems();
+	CollectFromRegistered(/*bSkipTearingDownWorlds*/ true);
 	if (const UGameInstance* GameInstance = GetGameInstance())
 	{
 		UWorld* World = GameInstance->GetWorld();
-		if (IsOurGameWorld(World))
+		if (IsOurGameWorld(World) && !World->bIsTearingDown)
 		{
 			CollectFromWorldActors(World);
 		}
@@ -78,7 +96,6 @@ bool USFSaveSubsystem::SaveGame()
 	CurrentSave->SaveVersion = USFSaveGame::CurrentSaveVersion;
 	CurrentSave->SavedAtUtc = FDateTime::UtcNow();
 
-	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
 	const bool bSuccess = UGameplayStatics::SaveGameToSlot(CurrentSave, Settings->SaveSlotName, Settings->SaveUserIndex);
 	TimeSinceLastSave = 0.f;
 
@@ -95,7 +112,7 @@ bool USFSaveSubsystem::LoadGame()
 	if (const UGameInstance* GameInstance = GetGameInstance())
 	{
 		UWorld* World = GameInstance->GetWorld();
-		if (IsOurGameWorld(World))
+		if (IsOurGameWorld(World) && !World->bIsTearingDown)
 		{
 			ApplyToWorldActors(World);
 		}
@@ -112,9 +129,30 @@ bool USFSaveSubsystem::HasSaveGame() const
 bool USFSaveSubsystem::DeleteSaveGame()
 {
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
-	const bool bDeleted = UGameplayStatics::DeleteGameInSlot(Settings->SaveSlotName, Settings->SaveUserIndex);
+	if (HasSaveGame())
+	{
+		UGameplayStatics::DeleteGameInSlot(Settings->SaveSlotName, Settings->SaveUserIndex);
+	}
+	const bool bNoFileLeft = !HasSaveGame();
+
+	// Nouvelle partie : une sauvegarde vierge, appliquée partout, ramène chaque objet ISFSaveable à son état initial.
+	// Sans cela, la sauvegarde suivante réécrirait l'ancienne progression encore présente en mémoire.
 	CurrentSave = NewObject<USFSaveGame>(this);
-	return bDeleted;
+	bWriteBlocked = false;
+	TimeSinceLastSave = 0.f;
+
+	ApplyToSubsystemsAndRegistered();
+	if (const UGameInstance* GameInstance = GetGameInstance())
+	{
+		UWorld* World = GameInstance->GetWorld();
+		if (IsOurGameWorld(World) && !World->bIsTearingDown)
+		{
+			ApplyToWorldActors(World);
+		}
+	}
+
+	UE_LOG(LogSFSave, Log, TEXT("Nouvelle partie : sauvegarde '%s' %s, état remis à zéro."), *Settings->SaveSlotName, bNoFileLeft ? TEXT("supprimée") : TEXT("NON supprimée"));
+	return bNoFileLeft;
 }
 
 void USFSaveSubsystem::RegisterSaveable(UObject* Saveable)
@@ -160,6 +198,7 @@ float USFSaveSubsystem::GetTimeUntilAutoSave() const
 bool USFSaveSubsystem::ReadSaveFromDisk()
 {
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
+	bWriteBlocked = false;
 
 	USFSaveGame* Loaded = nullptr;
 	if (UGameplayStatics::DoesSaveGameExist(Settings->SaveSlotName, Settings->SaveUserIndex))
@@ -167,12 +206,47 @@ bool USFSaveSubsystem::ReadSaveFromDisk()
 		Loaded = Cast<USFSaveGame>(UGameplayStatics::LoadGameFromSlot(Settings->SaveSlotName, Settings->SaveUserIndex));
 		if (!Loaded)
 		{
-			UE_LOG(LogSFSave, Warning, TEXT("Sauvegarde '%s' illisible : une sauvegarde vide est utilisée."), *Settings->SaveSlotName);
+			BackupUnreadableSave(TEXT("fichier illisible"));
+		}
+		else if (Loaded->SaveVersion > USFSaveGame::CurrentSaveVersion)
+		{
+			// Format plus récent que ce build : le relire partiellement puis le réécrire détruirait des données.
+			BackupUnreadableSave(*FString::Printf(TEXT("version %d plus récente que %d"), Loaded->SaveVersion, USFSaveGame::CurrentSaveVersion));
+			Loaded = nullptr;
+		}
+		else if (Loaded->SaveVersion < USFSaveGame::CurrentSaveVersion)
+		{
+			// Point d'entrée des futures migrations de format.
+			UE_LOG(LogSFSave, Log, TEXT("Sauvegarde '%s' en version %d, format actuel %d : aucune migration nécessaire pour l'instant."),
+				*Settings->SaveSlotName, Loaded->SaveVersion, USFSaveGame::CurrentSaveVersion);
 		}
 	}
 
 	CurrentSave = Loaded ? Loaded : NewObject<USFSaveGame>(this);
 	return Loaded != nullptr;
+}
+
+bool USFSaveSubsystem::BackupUnreadableSave(const TCHAR* Reason)
+{
+	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
+	const FString BackupSlot = FString::Printf(TEXT("%s_Illisible_%s"), *Settings->SaveSlotName, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+
+	TArray<uint8> RawData;
+	const bool bCopied = UGameplayStatics::LoadDataFromSlot(RawData, Settings->SaveSlotName, Settings->SaveUserIndex)
+		&& UGameplayStatics::SaveDataToSlot(RawData, BackupSlot, Settings->SaveUserIndex);
+
+	if (bCopied)
+	{
+		UE_LOG(LogSFSave, Warning, TEXT("Sauvegarde '%s' non chargée (%s) : copie de secours '%s', la partie repart de zéro."),
+			*Settings->SaveSlotName, Reason, *BackupSlot);
+	}
+	else
+	{
+		bWriteBlocked = true;
+		UE_LOG(LogSFSave, Error, TEXT("Sauvegarde '%s' non chargée (%s) et copie de secours impossible : écriture bloquée pour la session."),
+			*Settings->SaveSlotName, Reason);
+	}
+	return bCopied;
 }
 
 void USFSaveSubsystem::ApplyToSubsystemsAndRegistered()
@@ -231,29 +305,36 @@ void USFSaveSubsystem::ApplyToWorldActors(UWorld* World)
 	}
 }
 
-void USFSaveSubsystem::CollectFromSubsystemsAndRegistered()
+void USFSaveSubsystem::CollectFromSubsystems()
 {
-	TSet<UObject*> Visited;
 	if (UGameInstance* GameInstance = GetGameInstance())
 	{
 		for (UGameInstanceSubsystem* Subsystem : GameInstance->GetSubsystemArrayCopy<UGameInstanceSubsystem>())
 		{
 			if (Subsystem != this && SFSave::IsSaveable(Subsystem))
 			{
-				Visited.Add(Subsystem);
 				ISFSaveable::Execute_WriteToSave(Subsystem, CurrentSave);
 			}
 		}
 	}
+}
 
+void USFSaveSubsystem::CollectFromRegistered(bool bSkipTearingDownWorlds)
+{
 	RegisteredSaveables.RemoveAll([](const TWeakObjectPtr<UObject>& Ptr) { return !Ptr.IsValid(); });
 	for (const TWeakObjectPtr<UObject>& Ptr : TArray<TWeakObjectPtr<UObject>>(RegisteredSaveables))
 	{
 		UObject* Object = Ptr.Get();
-		if (SFSave::IsSaveable(Object) && !Visited.Contains(Object))
+		if (!SFSave::IsSaveable(Object) || Object->IsA<UGameInstanceSubsystem>())
 		{
-			ISFSaveable::Execute_WriteToSave(Object, CurrentSave);
+			// Un subsystem inscrit par erreur est déjà collecté par CollectFromSubsystems.
+			continue;
 		}
+		if (bSkipTearingDownWorlds && SFSave::IsInTearingDownWorld(Object))
+		{
+			continue;
+		}
+		ISFSaveable::Execute_WriteToSave(Object, CurrentSave);
 	}
 }
 
@@ -297,21 +378,23 @@ void USFSaveSubsystem::HandleWorldBeginTearDown(UWorld* World)
 {
 	if (!bPendingInitialApply && IsOurGameWorld(World))
 	{
-		// Copie en mémoire uniquement : l'écriture disque a lieu à la prochaine SaveGame (auto, manuelle ou fermeture).
+		// Copie en mémoire uniquement, avant EndPlay : l'écriture disque a lieu à la prochaine SaveGame.
+		// bIsTearingDown est déjà vrai ici : on ne filtre pas, c'est justement la dernière collecte de ce monde.
+		CollectFromRegistered(/*bSkipTearingDownWorlds*/ false);
 		CollectFromWorldActors(World);
 	}
 }
 
 bool USFSaveSubsystem::TickAutoSave(float DeltaTime)
 {
-	if (!bAutoSaveEnabled || bPendingInitialApply)
+	if (!bAutoSaveEnabled || bPendingInitialApply || bWriteBlocked)
 	{
 		return true;
 	}
 
 	const UGameInstance* GameInstance = GetGameInstance();
 	const UWorld* World = GameInstance ? GameInstance->GetWorld() : nullptr;
-	if (!IsOurGameWorld(World) || World->IsPaused())
+	if (!IsOurGameWorld(World) || World->IsPaused() || World->bIsTearingDown)
 	{
 		return true;
 	}

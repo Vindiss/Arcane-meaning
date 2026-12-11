@@ -38,6 +38,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSFOnSaveCompletedSignature, USFSav
  * Restauration : le fichier est lu à l'initialisation, puis appliqué aux subsystems et objets enregistrés à l'initialisation
  * des acteurs du premier monde de jeu ; à chaque monde de jeu, les acteurs ISFSaveable reçoivent ReadFromSave
  * avant leur BeginPlay. Les acteurs créés plus tard appellent RestoreObject.
+ *
+ * Destruction d'un monde : les acteurs et objets inscrits sont collectés au début de la destruction (avant EndPlay),
+ * puis ne sont plus jamais recollectés depuis ce monde, pour ne pas écraser leur état par celui d'après EndPlay.
+ *
+ * Fichier illisible ou d'une version plus récente : il est copié dans un slot de secours avant toute écriture.
+ * Si la copie échoue, toute écriture est bloquée pour la session (voir IsSaveWriteBlocked).
  */
 UCLASS()
 class SPELLFORGE_API USFSaveSubsystem : public UGameInstanceSubsystem
@@ -56,7 +62,8 @@ public:
 
 	/**
 	 * Collecte l'état de tous les objets ISFSaveable et l'écrit sur disque. Diffuse OnBeforeSave puis OnSaveCompleted.
-	 * @return true si l'écriture a réussi.
+	 * Les acteurs d'un monde en cours de destruction ne sont pas recollectés (leur état a été copié avant EndPlay).
+	 * @return true si l'écriture a réussi ; false aussi si l'écriture est bloquée (IsSaveWriteBlocked).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
 	bool SaveGame();
@@ -76,8 +83,10 @@ public:
 	bool HasSaveGame() const;
 
 	/**
-	 * Supprime le fichier de sauvegarde et repart d'une sauvegarde vide en mémoire (ne réinitialise pas l'état des subsystems).
-	 * @return true si le fichier a été supprimé.
+	 * Nouvelle partie : supprime le fichier, repart d'une sauvegarde vierge et l'applique (ReadFromSave) aux subsystems,
+	 * objets inscrits et acteurs du monde courant, qui reviennent ainsi à leur état initial. Diffuse OnAfterLoad.
+	 * Lève le blocage d'écriture éventuel. La sauvegarde suivante écrit l'état remis à zéro.
+	 * @return true si aucun fichier ne subsiste (supprimé, ou absent dès le départ).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
 	bool DeleteSaveGame();
@@ -127,6 +136,14 @@ public:
 	bool IsAutoSaveEnabled() const { return bAutoSaveEnabled; }
 
 	/**
+	 * Indique si l'écriture sur disque est bloquée : le fichier existant était illisible (ou d'une version plus récente)
+	 * et sa copie de secours a échoué. Débloqué par DeleteSaveGame.
+	 * @return true si SaveGame n'écrira rien.
+	 */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Save")
+	bool IsSaveWriteBlocked() const { return bWriteBlocked; }
+
+	/**
 	 * Temps de jeu restant avant la prochaine sauvegarde automatique.
 	 * @return Secondes restantes.
 	 */
@@ -147,10 +164,19 @@ public:
 
 private:
 	/**
-	 * Lit le fichier du slot dans CurrentSave, ou crée une sauvegarde vide.
-	 * @return true si un fichier a été lu.
+	 * Lit le fichier du slot dans CurrentSave, ou crée une sauvegarde vide. Un fichier illisible ou d'une version plus
+	 * récente est d'abord copié en secours (BackupUnreadableSave).
+	 * @return true si un fichier valide a été lu.
 	 */
 	bool ReadSaveFromDisk();
+
+	/**
+	 * Copie les octets bruts du slot courant dans un slot de secours « <Slot>_Illisible_<date> ».
+	 * Bloque toute écriture (bWriteBlocked) si la copie échoue.
+	 * @param Reason  Raison écrite dans le log.
+	 * @return true si la copie a réussi.
+	 */
+	bool BackupUnreadableSave(const TCHAR* Reason);
 
 	/** Applique CurrentSave aux subsystems et objets enregistrés, puis diffuse OnAfterLoad. */
 	void ApplyToSubsystemsAndRegistered();
@@ -161,8 +187,14 @@ private:
 	 */
 	void ApplyToWorldActors(UWorld* World);
 
-	/** Fait écrire tous les subsystems et objets enregistrés dans CurrentSave. */
-	void CollectFromSubsystemsAndRegistered();
+	/** Fait écrire tous les UGameInstanceSubsystem ISFSaveable dans CurrentSave. */
+	void CollectFromSubsystems();
+
+	/**
+	 * Fait écrire les objets inscrits via RegisterSaveable dans CurrentSave.
+	 * @param bSkipTearingDownWorlds  true pour ignorer les objets d'un monde en cours de destruction (déjà collectés).
+	 */
+	void CollectFromRegistered(bool bSkipTearingDownWorlds);
 
 	/**
 	 * Fait écrire tous les acteurs ISFSaveable d'un monde dans CurrentSave.
@@ -205,6 +237,9 @@ private:
 
 	/** Vrai tant que le fichier lu à l'initialisation n'a pas encore été appliqué aux subsystems. */
 	bool bPendingInitialApply = true;
+
+	/** Vrai si l'écriture sur disque est interdite (fichier illisible non sauvegardé en secours). */
+	bool bWriteBlocked = false;
 
 	/** Sauvegarde automatique périodique active. */
 	bool bAutoSaveEnabled = true;
