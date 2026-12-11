@@ -184,7 +184,7 @@ bool FSFPlayerInteractionTest::RunTest(const FString& Parameters)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Pioche : ramassage par interaction, coup sur ISFMineable, rangement et lâcher.
+// Pioche : objet saisissable tenu comme un outil, un seul objet à la fois, minage, lâcher et reprise.
 // ---------------------------------------------------------------------------------------------------------------------
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFPlayerPickaxeTest, "Spellforge.Player.Pickaxe", SFPlayerTests::Flags)
 
@@ -200,11 +200,21 @@ bool FSFPlayerPickaxeTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	USFGrabComponent* Grab = Character->GetGrabComponent();
+	UPrimitiveComponent* PickaxeMesh = Cast<UPrimitiveComponent>(Pickaxe->GetRootComponent());
 
+	TestFalse(TEXT("Au départ : mains vides"), Grab->IsCarryingObject());
+	TestNull(TEXT("Au départ : pas de pioche"), Character->GetPickaxe());
 	TestFalse(TEXT("Pas de coup sans porteur"), Pickaxe->Swing());
-	TestTrue(TEXT("Ramassage"), Character->GetInteractionComponent()->InteractWithHit(SFPlayerTests::MakeHit(Pickaxe)));
-	TestTrue(TEXT("Pioche équipée"), Character->GetPickaxe() == Pickaxe);
-	TestFalse(TEXT("Une seule pioche à la fois"), Character->EquipPickaxe(Second));
+
+	TestTrue(TEXT("Ramassage par la prise d'objet"), Grab->TryGrab(PickaxeMesh));
+	TestTrue(TEXT("Pioche en main"), Character->GetPickaxe() == Pickaxe);
+	TestTrue(TEXT("Tenue comme un outil"), Grab->IsCarryingTool());
+	TestNotNull(TEXT("Attachée au personnage"), Pickaxe->GetRootComponent()->GetAttachParent());
+	TestFalse(TEXT("Jamais masquée"), Pickaxe->IsHidden());
+	TestFalse(TEXT("Un seul objet : pas de second ramassage"), Grab->TryGrab(Item->Box));
+	TestFalse(TEXT("Un seul objet : pas de seconde pioche"), Grab->TryGrab(Cast<UPrimitiveComponent>(Second->GetRootComponent())));
+	TestEqual(TEXT("L'autre objet n'est pas prévenu"), Item->GrabCount, 0);
 
 	TestTrue(TEXT("Coup sur le gisement"), Pickaxe->ApplyHit(SFPlayerTests::MakeHit(Deposit)));
 	TestEqual(TEXT("Un coup reçu"), Deposit->HitCount, 1);
@@ -215,15 +225,21 @@ bool FSFPlayerPickaxeTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Premier coup"), Pickaxe->Swing());
 	TestFalse(TEXT("Délai entre deux coups"), Pickaxe->Swing());
 
-	TestTrue(TEXT("Prise d'un objet"), Character->GetGrabComponent()->TryGrab(Item->Box));
-	TestTrue(TEXT("Pioche rangée"), Pickaxe->IsStowed());
-	Character->GetGrabComponent()->DropObject();
-	TestFalse(TEXT("Pioche ressortie"), Pickaxe->IsStowed());
-
+	// Appui long sur A : aucune charge avec un outil, la pioche est seulement lâchée.
 	Character->StartReleaseInput();
+	Grab->AdvanceThrowCharge(2.f);
+	TestFalse(TEXT("Pas de lancer de la pioche"), Grab->IsChargingThrow());
 	Character->StopReleaseInput();
 	TestNull(TEXT("A : pioche lâchée"), Character->GetPickaxe());
 	TestFalse(TEXT("Pioche libre"), Pickaxe->IsEquipped());
+	TestNull(TEXT("Détachée"), Pickaxe->GetRootComponent()->GetAttachParent());
+	TestTrue(TEXT("Collision rétablie"), PickaxeMesh->GetCollisionEnabled() == ECollisionEnabled::QueryAndPhysics);
+
+	TestTrue(TEXT("Main libre : on prend l'autre objet"), Grab->TryGrab(Item->Box));
+	TestFalse(TEXT("Objet en main : pas de pioche"), Grab->TryGrab(PickaxeMesh));
+	Grab->DropObject();
+	TestTrue(TEXT("La pioche se reprend"), Grab->TryGrab(PickaxeMesh));
+	TestTrue(TEXT("De nouveau en main"), Character->GetPickaxe() == Pickaxe);
 	return true;
 }
 

@@ -28,8 +28,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSFOnObjectReleasedSignature, AActo
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSFOnThrowChargeStartedSignature);
 
 /**
- * Porte un objet ISFGrabbable devant la vue du joueur à l'aide du PhysicsHandle, le fait tourner et le lance.
- * La puissance de lancer dépend de Upgrade.Throw.Power et de la masse de l'objet.
+ * Tient l'unique objet ISFGrabbable du joueur. Un objet ordinaire est porté devant la vue par le PhysicsHandle,
+ * tourné et lancé ; la puissance de lancer dépend de Upgrade.Throw.Power et de la masse de l'objet.
+ * La pioche (ASFPickaxe) est un outil : elle s'attache elle-même à la main, sans PhysicsHandle, rotation ni lancer.
  */
 UCLASS(ClassGroup = (SpellForge), meta = (BlueprintSpawnableComponent))
 class SPELLFORGE_API USFGrabComponent : public UPhysicsHandleComponent
@@ -49,25 +50,26 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	/**
-	 * Saisit l'objet visé s'il implémente ISFGrabbable, l'accepte (CanBeGrabbed) et possède un corps physique simulé.
+	 * Saisit l'objet visé si la main est vide, s'il implémente ISFGrabbable et l'accepte (CanBeGrabbed).
+	 * Hors outil, il doit aussi posséder un corps physique simulé.
 	 * @param HitComponent  Composant touché par la trace.
 	 * @return true si l'objet est désormais tenu.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Grab")
 	bool TryGrab(UPrimitiveComponent* HitComponent);
 
-	/** Lâche l'objet tenu sans vitesse. Sans effet si la main est vide. */
+	/** Lâche l'objet ou l'outil tenu sans vitesse. Sans effet si la main est vide. */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Grab")
 	void DropObject();
 
 	/**
-	 * Lance l'objet tenu droit devant la vue.
+	 * Lance l'objet tenu droit devant la vue. Un outil est seulement lâché.
 	 * @param ChargeRatio  Charge du lancer, de 0 (minimale) à 1 (maximale).
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Grab")
 	void ThrowObject(float ChargeRatio);
 
-	/** Début de l'appui sur « lâcher » : un appui bref lâchera, un appui long chargera un lancer. */
+	/** Début de l'appui sur « lâcher » : un appui bref lâchera, un appui long chargera un lancer (sauf avec un outil). */
 	void StartThrowCharge();
 
 	/**
@@ -94,6 +96,13 @@ public:
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Grab")
 	bool IsCarryingObject() const;
+
+	/**
+	 * Indique si l'objet tenu est un outil en main (pioche).
+	 * @return true avec un outil.
+	 */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Grab")
+	bool IsCarryingTool() const;
 
 	/**
 	 * Objet actuellement tenu.
@@ -219,6 +228,9 @@ private:
 	 * pour que le relâchement soit tout de même signalé.
 	 */
 	bool bHolding = false;
+
+	/** true si l'objet tenu est un outil, attaché à la main et non porté par le PhysicsHandle. */
+	bool bHeldAsTool = false;
 
 	/** Orientation de l'objet relative à la vue. */
 	FQuat HeldRelativeRotation = FQuat::Identity;

@@ -4,18 +4,19 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Core/SFInteractable.h"
+#include "Core/SFGrabbable.h"
 #include "SFPickaxe.generated.h"
 
 class ASFCharacter;
 class UStaticMeshComponent;
 
 /**
- * Pioche posée dans le niveau : le joueur la ramasse (interaction), la tient en main et frappe les gisements (ISFMineable).
- * Le Blueprint enfant porte le mesh (avec une collision simple), l'animation et les sons.
+ * Pioche posée dans le niveau. C'est un objet saisissable comme les autres (ISFGrabbable), mais une fois ramassée
+ * elle est tenue en main comme un outil au lieu d'être portée en physique : le clic sert alors à frapper les
+ * gisements (ISFMineable). Le Blueprint enfant porte le mesh (avec une collision simple), l'animation et les sons.
  */
 UCLASS()
-class SPELLFORGE_API ASFPickaxe : public AActor, public ISFInteractable
+class SPELLFORGE_API ASFPickaxe : public AActor, public ISFGrabbable
 {
 	GENERATED_BODY()
 
@@ -24,44 +25,24 @@ public:
 	ASFPickaxe();
 
 	/**
-	 * Ramasse la pioche : appelée par l'interaction du joueur.
-	 * @param InteractingActor  Personnage qui ramasse.
+	 * La pioche se ramasse tant que personne ne la tient.
+	 * @return true si elle est libre.
 	 */
-	virtual void Interact_Implementation(AActor* InteractingActor) override;
+	virtual bool CanBeGrabbed_Implementation() const override;
 
 	/**
-	 * Texte affiché quand la pioche est visée.
-	 * @return « Ramasser la pioche ».
+	 * Met la pioche en main : coupe la physique et l'attache à la main du porteur.
+	 * Appelée par USFGrabComponent au ramassage. Ne pas réimplémenter en Blueprint : utiliser OnEquipped.
+	 * @param Grabber  Personnage qui ramasse.
 	 */
-	virtual FText GetInteractionText_Implementation() const override;
+	virtual void OnGrabbed_Implementation(AActor* Grabber) override;
 
 	/**
-	 * La pioche se ramasse si elle est au sol et que le personnage n'en tient pas déjà une.
-	 * @param InteractingActor  Acteur qui souhaite ramasser.
-	 * @return true si le ramassage est possible.
+	 * Détache la pioche, la pose devant le porteur et la laisse tomber.
+	 * Appelée par USFGrabComponent au lâcher. Ne pas réimplémenter en Blueprint : utiliser OnDropped.
+	 * @param Velocity  Vitesse initiale (cm/s), zéro pour un simple lâcher.
 	 */
-	virtual bool CanInteract_Implementation(AActor* InteractingActor) const override;
-
-	/**
-	 * Met la pioche en main : coupe la physique et l'attache au point donné. Appelée par ASFCharacter::EquipPickaxe.
-	 * @param Character     Nouveau porteur.
-	 * @param AttachParent  Composant porteur (mesh des bras ou caméra).
-	 * @param SocketName    Socket de la main ; NAME_None pour une attache à la caméra.
-	 */
-	void AttachToCharacter(ASFCharacter* Character, USceneComponent* AttachParent, FName SocketName);
-
-	/**
-	 * Détache la pioche et la laisse tomber. Appelée par ASFCharacter::DropPickaxe.
-	 * @param Location  Position de sortie.
-	 * @param Velocity  Vitesse initiale (cm/s).
-	 */
-	void DetachFromCharacter(const FVector& Location, const FVector& Velocity);
-
-	/**
-	 * Range ou ressort la pioche (rangée pendant que le joueur porte un objet).
-	 * @param bNewStowed  true pour la masquer et interdire de frapper.
-	 */
-	void SetStowed(bool bNewStowed);
+	virtual void OnGrabReleased_Implementation(FVector Velocity) override;
 
 	/**
 	 * Donne un coup de pioche si elle est en main et que le délai entre deux coups est écoulé.
@@ -87,20 +68,13 @@ public:
 	bool IsEquipped() const { return Wielder != nullptr; }
 
 	/**
-	 * Indique si la pioche est rangée.
-	 * @return true si le porteur tient un objet.
-	 */
-	UFUNCTION(BlueprintPure, Category = "SpellForge|Pickaxe")
-	bool IsStowed() const { return bStowed; }
-
-	/**
-	 * Déclenché quand le joueur met la pioche en main (AttachToCharacter). Pour le son et l'animation.
+	 * Déclenché quand le joueur prend la pioche en main (OnGrabbed). Pour le son et l'animation.
 	 * @param Character  Porteur.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Pickaxe")
 	void OnEquipped(ASFCharacter* Character);
 
-	/** Déclenché quand le joueur lâche la pioche (DetachFromCharacter). */
+	/** Déclenché quand le joueur lâche la pioche (OnGrabReleased). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Pickaxe")
 	void OnDropped();
 
@@ -142,6 +116,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Pickaxe", meta = (ClampMin = "0", Units = "cm"))
 	float MiningRange = 250.f;
 
+	/** Distance devant la vue à laquelle la pioche lâchée est posée, en cm. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Pickaxe", meta = (ClampMin = "0", Units = "cm"))
+	float DropDistance = 80.f;
+
 	/** Position dans la main, relative au socket. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Pickaxe")
 	FTransform SocketGripOffset = FTransform::Identity;
@@ -162,9 +140,6 @@ private:
 	/** Personnage qui tient la pioche. */
 	UPROPERTY(Transient)
 	TObjectPtr<ASFCharacter> Wielder;
-
-	/** true quand la pioche est rangée. */
-	bool bStowed = false;
 
 	/** Instant du dernier coup (temps du monde). */
 	double LastSwingTime = -1.0e9;

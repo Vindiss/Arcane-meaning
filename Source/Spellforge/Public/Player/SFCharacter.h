@@ -56,10 +56,13 @@ public:
 	 */
 	void SetSprinting(bool bSprinting);
 
-	/** Utiliser (LMB) : coup de pioche si la main est libre d'objet. */
+	/** Utiliser (LMB) : coup de pioche si la pioche est en main. */
 	void PrimaryUse();
 
-	/** Appui sur prendre/interagir (RMB) : interagit ou saisit ; avec un objet en main, active la rotation. */
+	/**
+	 * Appui sur prendre/interagir (RMB) : interagit, sinon saisit si la main est vide.
+	 * Avec un objet porté, active la rotation ; avec la pioche, permet seulement d'interagir.
+	 */
 	void StartGrabInput();
 
 	/** Relâchement de RMB : coupe la rotation ; un appui bref sans mouvement interagit sans lâcher l'objet. */
@@ -68,33 +71,28 @@ public:
 	/** RMB interrompu (menu ouvert…) : coupe la rotation sans interagir. */
 	void CancelGrabInput();
 
-	/** Appui sur « lâcher » (A) : commence la charge si un objet est tenu. */
+	/** Appui sur « lâcher » (A) : commence l'appui sur l'objet ou la pioche tenue. */
 	void StartReleaseInput();
 
-	/** Relâchement de A : lâche ou lance l'objet ; la main vide d'objet, lâche la pioche. */
+	/** Relâchement de A : lâche ou lance l'objet ; la pioche est seulement lâchée. */
 	void StopReleaseInput();
 
 	/** A interrompu : annule la charge sans rien lâcher. */
 	void CancelReleaseInput();
 
 	/**
-	 * Met une pioche en main. Appelée par l'interaction avec la pioche.
-	 * @param NewPickaxe  Pioche à équiper.
-	 * @return true si elle est équipée (refus si une pioche est déjà tenue).
-	 */
-	UFUNCTION(BlueprintCallable, Category = "SpellForge|Player")
-	bool EquipPickaxe(ASFPickaxe* NewPickaxe);
-
-	/** Lâche la pioche devant le personnage. Sans effet sans pioche. */
-	UFUNCTION(BlueprintCallable, Category = "SpellForge|Player")
-	void DropPickaxe();
-
-	/**
-	 * Pioche portée par le personnage.
-	 * @return Pioche équipée, ou nul.
+	 * Pioche tenue en main.
+	 * @return Pioche portée, ou nul.
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Player")
 	ASFPickaxe* GetPickaxe() const;
+
+	/**
+	 * Point où attacher un outil : la main des bras à la première personne, sinon la caméra.
+	 * @param OutSocketName  Socket de la main, ou NAME_None pour une attache sans socket.
+	 * @return Composant porteur (jamais nul pour un personnage complet).
+	 */
+	USceneComponent* FindToolAttachment(FName& OutSocketName) const;
 
 	/**
 	 * Indique si la souris tourne actuellement l'objet tenu.
@@ -125,7 +123,7 @@ public:
 	USFInteractionComponent* GetInteractionComponent() const { return InteractionComponent; }
 
 	/**
-	 * Déclenché quand la pioche portée change (EquipPickaxe, DropPickaxe). Pour la pose des bras.
+	 * Déclenché quand la pioche est prise ou lâchée (HandleObjectGrabbed, HandleObjectReleased). Pour la pose des bras.
 	 * @param NewPickaxe  Pioche portée, ou nul.
 	 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "SpellForge|Player")
@@ -171,14 +169,14 @@ public:
 
 private:
 	/**
-	 * Handler de USFGrabComponent::OnObjectGrabbed : range la pioche.
+	 * Handler de USFGrabComponent::OnObjectGrabbed : signale la prise de la pioche.
 	 * @param GrabbedActor  Objet saisi.
 	 */
 	UFUNCTION()
 	void HandleObjectGrabbed(AActor* GrabbedActor);
 
 	/**
-	 * Handler de USFGrabComponent::OnObjectReleased : ressort la pioche et coupe la rotation.
+	 * Handler de USFGrabComponent::OnObjectReleased : coupe la rotation et signale le lâcher de la pioche.
 	 * @param ReleasedActor  Objet relâché.
 	 * @param Velocity       Vitesse transmise.
 	 */
@@ -196,10 +194,6 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SpellForge|Components", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<USFInteractionComponent> InteractionComponent;
 
-	/** Pioche équipée. */
-	UPROPERTY(Transient)
-	TObjectPtr<ASFPickaxe> Pickaxe;
-
 	/** Tremblement de charge en cours. */
 	UPROPERTY(Transient)
 	TObjectPtr<UCameraShakeBase> ActiveChargeShake;
@@ -207,8 +201,8 @@ private:
 	/** true tant que RMB tourne l'objet tenu. */
 	bool bRotatingHeld = false;
 
-	/** true si A a été enfoncé main vide d'objet, avec la pioche. */
-	bool bPendingPickaxeDrop = false;
+	/** true tant que la pioche est en main, pour signaler son lâcher même si elle a été détruite. */
+	bool bHoldingPickaxe = false;
 
 	/** Instant de l'appui sur RMB (temps du monde). */
 	double RotateStartTime = 0.0;

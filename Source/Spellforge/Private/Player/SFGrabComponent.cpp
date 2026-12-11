@@ -6,6 +6,7 @@
 #include "Core/SFGameplayTags.h"
 #include "Core/SFGrabbable.h"
 #include "GameFramework/Pawn.h"
+#include "Player/SFPickaxe.h"
 #include "Player/SFPlayerStatics.h"
 
 USFGrabComponent::USFGrabComponent()
@@ -19,6 +20,19 @@ bool USFGrabComponent::TryGrab(UPrimitiveComponent* HitComponent)
 	if (IsCarryingObject() || !IsValid(Target) || !Target->Implements<USFGrabbable>() || !ISFGrabbable::Execute_CanBeGrabbed(Target))
 	{
 		return false;
+	}
+
+	// Un outil s'attache lui-même à la main dans OnGrabbed : ni physique, ni PhysicsHandle.
+	if (Target->IsA<ASFPickaxe>())
+	{
+		HeldActor = Target;
+		HeldComponent = Cast<UPrimitiveComponent>(Target->GetRootComponent());
+		bHolding = true;
+		bHeldAsTool = true;
+		CancelThrowCharge();
+		ISFGrabbable::Execute_OnGrabbed(Target, GetOwner());
+		OnObjectGrabbed.Broadcast(Target);
+		return true;
 	}
 
 	// L'objet est prévenu avant la prise : il peut activer sa physique à ce moment-là.
@@ -69,6 +83,11 @@ void USFGrabComponent::ThrowObject(float ChargeRatio)
 	const APawn* Pawn = Cast<APawn>(GetOwner());
 	if (!IsCarryingObject() || !Pawn)
 	{
+		return;
+	}
+	if (bHeldAsTool)
+	{
+		DropObject();
 		return;
 	}
 
@@ -143,7 +162,7 @@ void USFGrabComponent::CancelThrowCharge()
 
 void USFGrabComponent::AddRotationInput(const FVector2D& Delta)
 {
-	if (!IsCarryingObject())
+	if (!IsCarryingObject() || bHeldAsTool)
 	{
 		return;
 	}
@@ -159,6 +178,11 @@ bool USFGrabComponent::IsCarryingObject() const
 	return IsValid(HeldActor) && IsValid(HeldComponent);
 }
 
+bool USFGrabComponent::IsCarryingTool() const
+{
+	return bHeldAsTool && IsCarryingObject();
+}
+
 AActor* USFGrabComponent::GetHeldActor() const
 {
 	return IsCarryingObject() ? HeldActor.Get() : nullptr;
@@ -166,7 +190,7 @@ AActor* USFGrabComponent::GetHeldActor() const
 
 bool USFGrabComponent::IsChargingThrow() const
 {
-	return bReleaseHeldDown && ReleaseHoldTime >= TapDuration;
+	return bReleaseHeldDown && !bHeldAsTool && ReleaseHoldTime >= TapDuration;
 }
 
 float USFGrabComponent::GetThrowChargeRatio() const
@@ -181,7 +205,7 @@ float USFGrabComponent::GetThrowChargeRatio() const
 void USFGrabComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	// Objet détruit (vendu, consommé) ou rendu non physique (figé, stabilisé) : la prise est abandonnée.
-	if (bHolding && (!IsCarryingObject() || !HeldComponent->IsSimulatingPhysics()))
+	if (bHolding && (!IsCarryingObject() || (!bHeldAsTool && !HeldComponent->IsSimulatingPhysics())))
 	{
 		ReleaseHeld(FVector::ZeroVector);
 	}
@@ -190,7 +214,7 @@ void USFGrabComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 
 	FVector TargetLocation;
 	FRotator TargetRotation;
-	if (IsCarryingObject() && ComputeTarget(TargetLocation, TargetRotation))
+	if (IsCarryingObject() && !bHeldAsTool && ComputeTarget(TargetLocation, TargetRotation))
 	{
 		SetTargetLocationAndRotation(TargetLocation, TargetRotation);
 
@@ -226,12 +250,14 @@ bool USFGrabComponent::ComputeTarget(FVector& OutLocation, FRotator& OutRotation
 void USFGrabComponent::ReleaseHeld(const FVector& Velocity)
 {
 	AActor* ReleasedActor = IsValid(HeldActor) ? HeldActor.Get() : nullptr;
-	UPrimitiveComponent* ReleasedComponent = IsValid(HeldComponent) ? HeldComponent.Get() : nullptr;
+	// Un outil gère lui-même sa sortie de la main dans OnGrabReleased : aucune physique à rétablir ici.
+	UPrimitiveComponent* ReleasedComponent = !bHeldAsTool && IsValid(HeldComponent) ? HeldComponent.Get() : nullptr;
 
 	// L'état est vidé avant les notifications : un écouteur peut saisir un autre objet immédiatement.
 	HeldActor = nullptr;
 	HeldComponent = nullptr;
 	bHolding = false;
+	bHeldAsTool = false;
 	BreakTimer = 0.f;
 	CancelThrowCharge();
 	ReleaseComponent();

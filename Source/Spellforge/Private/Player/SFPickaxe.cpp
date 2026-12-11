@@ -11,8 +11,6 @@
 #include "Player/SFPlayerStatics.h"
 #include "TimerManager.h"
 
-#define LOCTEXT_NAMESPACE "SFPickaxe"
-
 ASFPickaxe::ASFPickaxe()
 {
 	ToolMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ToolMesh"));
@@ -21,28 +19,15 @@ ASFPickaxe::ASFPickaxe()
 	RootComponent = ToolMesh;
 }
 
-void ASFPickaxe::Interact_Implementation(AActor* InteractingActor)
+bool ASFPickaxe::CanBeGrabbed_Implementation() const
 {
-	if (ASFCharacter* Character = Cast<ASFCharacter>(InteractingActor))
-	{
-		Character->EquipPickaxe(this);
-	}
+	return !IsEquipped();
 }
 
-FText ASFPickaxe::GetInteractionText_Implementation() const
+void ASFPickaxe::OnGrabbed_Implementation(AActor* Grabber)
 {
-	return LOCTEXT("PickUp", "Ramasser la pioche");
-}
-
-bool ASFPickaxe::CanInteract_Implementation(AActor* InteractingActor) const
-{
-	const ASFCharacter* Character = Cast<ASFCharacter>(InteractingActor);
-	return Character && !Character->GetPickaxe() && !IsEquipped();
-}
-
-void ASFPickaxe::AttachToCharacter(ASFCharacter* Character, USceneComponent* AttachParent, FName SocketName)
-{
-	if (!Character || !AttachParent)
+	ASFCharacter* Character = Cast<ASFCharacter>(Grabber);
+	if (!Character)
 	{
 		return;
 	}
@@ -54,7 +39,10 @@ void ASFPickaxe::AttachToCharacter(ASFCharacter* Character, USceneComponent* Att
 	ToolMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	ToolMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 
+	FName SocketName = NAME_None;
+	USceneComponent* AttachParent = Character->FindToolAttachment(SocketName);
 	AttachToComponent(AttachParent, FAttachmentTransformRules::SnapToTargetNotIncludingScale, SocketName);
+
 	const FTransform& Grip = SocketName.IsNone() ? CameraGripOffset : SocketGripOffset;
 	SetActorRelativeLocation(Grip.GetLocation());
 	SetActorRelativeRotation(Grip.GetRotation());
@@ -62,20 +50,32 @@ void ASFPickaxe::AttachToCharacter(ASFCharacter* Character, USceneComponent* Att
 	OnEquipped(Character);
 }
 
-void ASFPickaxe::DetachFromCharacter(const FVector& Location, const FVector& Velocity)
+void ASFPickaxe::OnGrabReleased_Implementation(FVector Velocity)
 {
 	if (!Wielder)
 	{
 		return;
 	}
 
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	SFPlayer::GetViewPoint(Wielder, ViewLocation, ViewRotation);
+	const FVector Forward = ViewRotation.Vector();
+
+	// La sortie s'arrête avant un mur pour ne pas faire tomber la pioche derrière le décor.
+	FVector DropLocation = ViewLocation + Forward * DropDistance;
+	FHitResult Hit;
+	if (SFPlayer::TraceFromView(Wielder, DropDistance, ECC_Visibility, this, Hit))
+	{
+		DropLocation = ViewLocation + Forward * FMath::Max(Hit.Distance - 20.f, 0.f);
+	}
+
 	GetWorldTimerManager().ClearTimer(ImpactTimer);
-	SetStowed(false);
 	Wielder = nullptr;
 	SetOwner(nullptr);
 
 	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocation(DropLocation, false, nullptr, ETeleportType::TeleportPhysics);
 
 	ToolMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::None);
 	ToolMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -89,20 +89,10 @@ void ASFPickaxe::DetachFromCharacter(const FVector& Location, const FVector& Vel
 	OnDropped();
 }
 
-void ASFPickaxe::SetStowed(bool bNewStowed)
-{
-	bStowed = bNewStowed;
-	SetActorHiddenInGame(bNewStowed);
-	if (bNewStowed)
-	{
-		GetWorldTimerManager().ClearTimer(ImpactTimer);
-	}
-}
-
 bool ASFPickaxe::Swing()
 {
 	const UWorld* World = GetWorld();
-	if (!World || !IsEquipped() || bStowed || World->GetTimeSeconds() - LastSwingTime < SwingInterval)
+	if (!World || !IsEquipped() || World->GetTimeSeconds() - LastSwingTime < SwingInterval)
 	{
 		return false;
 	}
@@ -160,5 +150,3 @@ bool ASFPickaxe::ApplyHit(const FHitResult& Hit)
 	OnSwingImpact(Hit, Target != nullptr, bProducedOre);
 	return Target != nullptr;
 }
-
-#undef LOCTEXT_NAMESPACE

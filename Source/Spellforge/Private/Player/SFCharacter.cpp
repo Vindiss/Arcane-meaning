@@ -6,6 +6,7 @@
 #include "Camera/CameraShakeBase.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -71,15 +72,15 @@ void ASFCharacter::SetSprinting(bool bSprinting)
 
 void ASFCharacter::PrimaryUse()
 {
-	if (Pickaxe && !GrabComponent->IsCarryingObject())
+	if (ASFPickaxe* Held = GetPickaxe())
 	{
-		Pickaxe->Swing();
+		Held->Swing();
 	}
 }
 
 void ASFCharacter::StartGrabInput()
 {
-	if (GrabComponent->IsCarryingObject())
+	if (GrabComponent->IsCarryingObject() && !GrabComponent->IsCarryingTool())
 	{
 		bRotatingHeld = true;
 		RotateStartTime = GetWorld()->GetTimeSeconds();
@@ -87,6 +88,7 @@ void ASFCharacter::StartGrabInput()
 		return;
 	}
 
+	// Avec la pioche en main, TryGrab refuse : un seul objet à la fois.
 	FHitResult Hit;
 	if (InteractionComponent->TraceTarget(Hit) && !InteractionComponent->InteractWithHit(Hit))
 	{
@@ -115,97 +117,38 @@ void ASFCharacter::CancelGrabInput()
 
 void ASFCharacter::StartReleaseInput()
 {
-	if (GrabComponent->IsCarryingObject())
-	{
-		GrabComponent->StartThrowCharge();
-	}
-	else
-	{
-		bPendingPickaxeDrop = Pickaxe != nullptr;
-	}
+	GrabComponent->StartThrowCharge();
 }
 
 void ASFCharacter::StopReleaseInput()
 {
-	if (bPendingPickaxeDrop)
-	{
-		bPendingPickaxeDrop = false;
-		if (!GrabComponent->IsCarryingObject())
-		{
-			DropPickaxe();
-		}
-		return;
-	}
 	GrabComponent->FinishThrowCharge();
 }
 
 void ASFCharacter::CancelReleaseInput()
 {
-	bPendingPickaxeDrop = false;
 	GrabComponent->CancelThrowCharge();
 }
 
-bool ASFCharacter::EquipPickaxe(ASFPickaxe* NewPickaxe)
+ASFPickaxe* ASFCharacter::GetPickaxe() const
 {
-	if (!IsValid(NewPickaxe) || NewPickaxe->IsEquipped() || GetPickaxe())
-	{
-		return false;
-	}
+	return Cast<ASFPickaxe>(GrabComponent->GetHeldActor());
+}
 
-	USceneComponent* AttachParent = nullptr;
-	FName SocketName = NAME_None;
-
+USceneComponent* ASFCharacter::FindToolAttachment(FName& OutSocketName) const
+{
 	TInlineComponentArray<USceneComponent*> SceneComponents(this);
 	for (USceneComponent* Component : SceneComponents)
 	{
 		if (Component->GetFName() == ToolAttachComponentName && Component->DoesSocketExist(ToolSocketName))
 		{
-			AttachParent = Component;
-			SocketName = ToolSocketName;
-			break;
+			OutSocketName = ToolSocketName;
+			return Component;
 		}
 	}
-	if (!AttachParent)
-	{
-		AttachParent = GetViewCamera() ? static_cast<USceneComponent*>(GetViewCamera()) : GetRootComponent();
-	}
 
-	Pickaxe = NewPickaxe;
-	Pickaxe->AttachToCharacter(this, AttachParent, SocketName);
-	Pickaxe->SetStowed(GrabComponent->IsCarryingObject());
-	OnPickaxeChanged(Pickaxe);
-	return true;
-}
-
-void ASFCharacter::DropPickaxe()
-{
-	ASFPickaxe* Dropped = GetPickaxe();
-	if (!Dropped)
-	{
-		return;
-	}
-
-	FVector ViewLocation;
-	FRotator ViewRotation;
-	SFPlayer::GetViewPoint(this, ViewLocation, ViewRotation);
-	const FVector Forward = ViewRotation.Vector();
-
-	// La sortie s'arrête avant un mur pour ne pas faire tomber la pioche derrière le décor.
-	FVector DropLocation = ViewLocation + Forward * 80.f;
-	FHitResult Hit;
-	if (SFPlayer::TraceFromView(this, 80.f, ECC_Visibility, Dropped, Hit))
-	{
-		DropLocation = ViewLocation + Forward * FMath::Max(Hit.Distance - 20.f, 0.f);
-	}
-
-	Pickaxe = nullptr;
-	Dropped->DetachFromCharacter(DropLocation, Forward * 200.f);
-	OnPickaxeChanged(nullptr);
-}
-
-ASFPickaxe* ASFCharacter::GetPickaxe() const
-{
-	return IsValid(Pickaxe) ? Pickaxe.Get() : nullptr;
+	OutSocketName = NAME_None;
+	return GetViewCamera() ? static_cast<USceneComponent*>(GetViewCamera()) : GetRootComponent();
 }
 
 UCameraComponent* ASFCharacter::GetViewCamera() const
@@ -215,19 +158,20 @@ UCameraComponent* ASFCharacter::GetViewCamera() const
 
 void ASFCharacter::HandleObjectGrabbed(AActor* GrabbedActor)
 {
-	bPendingPickaxeDrop = false;
-	if (ASFPickaxe* Held = GetPickaxe())
+	if (ASFPickaxe* NewPickaxe = Cast<ASFPickaxe>(GrabbedActor))
 	{
-		Held->SetStowed(true);
+		bHoldingPickaxe = true;
+		OnPickaxeChanged(NewPickaxe);
 	}
 }
 
 void ASFCharacter::HandleObjectReleased(AActor* ReleasedActor, FVector Velocity)
 {
 	bRotatingHeld = false;
-	if (ASFPickaxe* Held = GetPickaxe())
+	if (bHoldingPickaxe)
 	{
-		Held->SetStowed(false);
+		bHoldingPickaxe = false;
+		OnPickaxeChanged(nullptr);
 	}
 }
 
