@@ -6,6 +6,7 @@
 #include "Engine/EngineTypes.h"
 
 class APawn;
+struct FGameplayTag;
 
 /** Aides internes au système joueur : point de vue, trace et lecture de valeurs par niveau d'amélioration. */
 namespace SFPlayer
@@ -25,7 +26,7 @@ namespace SFPlayer
 	 * @param UpgradeTag  Tag de l'amélioration (Upgrade.*).
 	 * @return Niveau, ou 0 sans GameInstance.
 	 */
-	SPELLFORGE_API int32 GetUpgradeLevel(const UObject* Context, const struct FGameplayTag& UpgradeTag);
+	SPELLFORGE_API int32 GetUpgradeLevel(const UObject* Context, const FGameplayTag& UpgradeTag);
 
 	/**
 	 * Point de vue d'un pion : celui de son contrôleur, sinon ses yeux.
