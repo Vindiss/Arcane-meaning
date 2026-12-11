@@ -1,0 +1,4 @@
+Name,DisplayName,Floor,DepositHP,Mass,BasePrice,bSmeltable,bFragile,bNoGravity,CoreMesh,CoreColor
+Ore.Coal,"Charbon",1,100,0.5,1,False,False,False,"","(R=0.02,G=0.02,B=0.02,A=1.0)"
+Ore.Iron,"Fer",2,1000,0.5,15,True,False,False,"","(R=0.45,G=0.22,B=0.12,A=1.0)"
+Item.Ingot.Iron,"Lingot de fer",2,0,0.5,30,False,False,False,"","(R=0.55,G=0.55,B=0.58,A=1.0)"
