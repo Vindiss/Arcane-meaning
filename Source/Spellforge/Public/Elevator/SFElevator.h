@@ -148,6 +148,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "SpellForge|Elevator", meta = (ClampMin = "1", ClampMax = "4"))
 	float TravelEaseExponent = 2.f;
 
+	/** Si vrai, l'ascenseur attend à la surface au lancement du jeu (il faut l'appeler depuis un étage) ; sinon il attend à l'étage le plus profond débloqué. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "SpellForge|Elevator")
+	bool bStartAtSurface = true;
+
 protected:
 	/** Racine déplacée entre les arrêts. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SpellForge|Elevator")

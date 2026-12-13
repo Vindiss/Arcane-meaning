@@ -85,7 +85,15 @@ void ASFElevator::InitializeElevator()
 		}
 	}
 
-	CurrentStop = FindDeepestUnlockedStop();
+	// Position de départ : la surface (appel depuis un étage) ou l'étage le plus profond débloqué.
+	if (bStartAtSurface && SurfaceStop)
+	{
+		CurrentStop = SurfaceStop;
+	}
+	else
+	{
+		CurrentStop = FindDeepestUnlockedStop();
+	}
 	TargetStop = CurrentStop;
 
 	if (!CurrentStop || !SurfaceStop)
