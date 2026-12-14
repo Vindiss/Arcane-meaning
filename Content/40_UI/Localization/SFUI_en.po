@@ -1,0 +1,96 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgctxt "SFUI,HUD.Money"
+msgid "{0} $"
+msgstr "${0}"
+
+msgctxt "SFUI,HUD.Gain"
+msgid "+{0} $"
+msgstr "+${0}"
+
+msgctxt "SFUI,Menu.Play"
+msgid "Lancer"
+msgstr "Play"
+
+msgctxt "SFUI,Menu.Options"
+msgid "Options"
+msgstr "Options"
+
+msgctxt "SFUI,Menu.Quit"
+msgid "Quitter"
+msgstr "Quit"
+
+msgctxt "SFUI,Pause.Resume"
+msgid "Reprendre"
+msgstr "Resume"
+
+msgctxt "SFUI,Pause.Save"
+msgid "Sauvegarder"
+msgstr "Save"
+
+msgctxt "SFUI,Pause.MainMenu"
+msgid "Menu principal"
+msgstr "Main menu"
+
+msgctxt "SFUI,Pause.Saved"
+msgid "Partie sauvegardée"
+msgstr "Game saved"
+
+msgctxt "SFUI,Pause.SaveFailed"
+msgid "Échec de la sauvegarde"
+msgstr "Save failed"
+
+msgctxt "SFUI,Options.Title"
+msgid "Options"
+msgstr "Options"
+
+msgctxt "SFUI,Options.Sensitivity"
+msgid "Sensibilité de la souris"
+msgstr "Mouse sensitivity"
+
+msgctxt "SFUI,Options.FOV"
+msgid "Champ de vision"
+msgstr "Field of view"
+
+msgctxt "SFUI,Options.Music"
+msgid "Volume de la musique"
+msgstr "Music volume"
+
+msgctxt "SFUI,Options.Sfx"
+msgid "Volume des effets sonores"
+msgstr "Sound effects volume"
+
+msgctxt "SFUI,Options.Language"
+msgid "Langue"
+msgstr "Language"
+
+msgctxt "SFUI,Options.Quality"
+msgid "Qualité graphique"
+msgstr "Graphics quality"
+
+msgctxt "SFUI,Options.ReducedEffects"
+msgid "Réduction des effets"
+msgstr "Reduced effects"
+
+msgctxt "SFUI,Options.Back"
+msgid "Retour"
+msgstr "Back"
+
+msgctxt "SFUI,Quality.Low"
+msgid "Basse"
+msgstr "Low"
+
+msgctxt "SFUI,Quality.Medium"
+msgid "Moyenne"
+msgstr "Medium"
+
+msgctxt "SFUI,Quality.High"
+msgid "Haute"
+msgstr "High"
+
+msgctxt "SFUI,Quality.Epic"
+msgid "Épique"
+msgstr "Epic"
