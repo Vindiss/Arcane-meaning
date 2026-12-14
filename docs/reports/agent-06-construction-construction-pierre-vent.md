@@ -15,7 +15,7 @@ Tout est dans `Public|Private/Building/` et `Public|Private/Machines/`. Aucun as
 | `USFBuildComponent` | Aperçu, modes libre et grille, rotation, touche E | `CycleBuildMode`, `RotateStep`, `ToggleTargetActivation`, délégués `OnBuildModeChanged`, `OnPlacementValidityChanged` |
 | `ASFPlate` | Plaque 1×1, 2×2 ou 3×3 (`SizeInMeters`) ; arrête le vent | |
 | `ASFWindStone` | Pousse les objets dans un cône | `ToggleActivation`, `IsBlowing`, délégué `OnWindChanged` |
-| `SFBuildMath` | Calculs de grille et de rotation | `SnapAngle`, `SnapToCells`, `SupportExtent` |
+| `SFBuildMath` | Calculs de grille, de rotation et de contact | `SnapAngle`, `SnapToCells`, `SupportExtent`, `PivotAgainstSurface` |
 
 Le feu de camp (phase 3) et la sauvegarde des objets posés (seconde tâche) ne sont pas faits.
 
@@ -108,18 +108,33 @@ Ajouter un nœud **Comment** à chaque événement Blueprint créé.
 11. Console : `sf.Build.UnlockStabilization`. Lancer une plaque : elle se fige au premier contact. RMB : elle reste
     saisissable.
 
+12. Stabilisation achetée, mode grille : poser une plaque à fleur sur le **côté** d'une autre, sans appui dessous.
+    Vérifier qu'elle reste à la hauteur de l'aperçu : `PlaceAt` ne fige pas, seul un contact le fait.
+13. Stabilisation achetée : poser un objet dans la cabine d'ascenseur puis la faire partir. Un objet figé ne simule
+    plus et pourrait rester en l'air.
+14. Avec `BP_SFWindStone` (pivot peut-être décentré) : lâcher ou lancer contre un mur, sur aperçu refusé. La pierre
+    ne doit pas s'enfoncer dans le mur.
+
 Points à surveiller en particulier, faute d'essai en jeu : l'accroche sur les côtés d'une plaque (la tranche de 10 cm
 est difficile à viser), la réponse de la prise avec une plaque 3×3, la force du vent sur une géode.
 
 ## Limites connues
 
 - Les objets posés **ne sont pas sauvegardés** : un article acheté est perdu au rechargement, jusqu'à la seconde tâche.
+- Une pose est déduite d'une vitesse nulle. Si la prise relâche d'elle-même (objet devenu non physique ou resté trop
+  loin) alors que l'aperçu est valide, l'objet est posé sur l'aperçu.
+- Grille du monde : les hauteurs sont des multiples de 1 m depuis Z = 0. Contre un mur non constructible, si le sol
+  n'est pas à un multiple, la case du bas est refusée ou l'objet flotte.
+- Les tests ne couvrent pas la pose, le lancer, le refus, le calcul sur grille, la stabilisation au contact ou à
+  l'achat, ni l'arrêt du vent par un obstacle.
 - L'encombrement et les collisions de placement ne tiennent compte que du mesh racine.
 - Porté, l'objet n'est plus visible en main, seul son aperçu l'est. RMB + souris tourne l'objet masqué, sans effet sur
   l'aperçu.
 
 ## Demandes
 
+- **sf-01 (contrats) / sf-02 (joueur)** : permettre à `OnGrabReleased` de distinguer un lâcher voulu d'un
+  relâchement forcé.
 - **sf-05 (boutique)** : faire apparaître les `ASFBuildable` achetés dans un espace dégagé, sur le sol.
 - **sf-03 (minage)** : l'extracteur constructible n'est pas dans cette tâche ; à planifier.
 - **sf-00 / équipe** : ajouter E et la molette aux contrôles du GDD ; planifier la sauvegarde des objets posés.
@@ -129,6 +144,7 @@ est difficile à viser), la réponse de la prise avec une plaque 3×3, la force 
 | Valeur | Où | Provisoire |
 | --- | --- | --- |
 | Collisions du mode libre | `bFreeModeBlocksOverlap` | chevauchement refusé |
+| Alignement du cap de la vue sur la grille | `GridViewAlignmentStep` | 90° |
 | Portée en mode grille / portée de E | `USFBuildComponent` | 500 cm / 300 cm |
 | Vent : portée, demi-angle | `ASFWindStone` | 500 cm ; 25° |
 | Vent : poussée, part au bout du cône, masse ignorée | `ASFWindStone` | 1500 cm/s² ; 0,6 ; oui |
