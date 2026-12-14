@@ -431,6 +431,8 @@ bool FSFSaveSlotsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Effacer l'emplacement 1"), Save->DeleteSlot(1));
 	TestFalse(TEXT("... il est libre"), Save->GetSlotInfo(1).bExists);
 	TestTrue(TEXT("... et les autres restent"), Save->GetSlotInfo(0).bExists);
+	// Le refus d'un numéro invalide écrit un avertissement : il est attendu, le test reste vert.
+	AddExpectedError(TEXT("emplacement 7 inexistant"), EAutomationExpectedErrorFlags::Contains, 1);
 	TestFalse(TEXT("Numéro invalide refusé"), Save->OpenSlot(7));
 
 	Save->OpenSlot(0);
