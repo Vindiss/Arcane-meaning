@@ -40,4 +40,16 @@ namespace SFBuildMath
 	 * @return Coordonnée du centre de l'objet.
 	 */
 	SPELLFORGE_API float SnapToCells(float Coord, float HalfSize, float CellSize);
+
+	/**
+	 * Position du pivot d'un objet dont la boîte touche une surface sans la traverser.
+	 * @param Contact    Point de la surface.
+	 * @param Normal     Normale unitaire de la surface.
+	 * @param Rotation   Orientation de l'objet.
+	 * @param BoxCenter  Centre de la boîte relatif au pivot, dans le repère de l'objet.
+	 * @param Extent     Demi-dimensions de la boîte.
+	 * @return Position du pivot.
+	 */
+	SPELLFORGE_API FVector PivotAgainstSurface(
+		const FVector& Contact, const FVector& Normal, const FQuat& Rotation, const FVector& BoxCenter, const FVector& Extent);
 }

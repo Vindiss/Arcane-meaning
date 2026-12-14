@@ -59,7 +59,7 @@ public:
 	 * @param Direction  Axe unitaire.
 	 * @param Point      Point testé.
 	 * @param Length     Longueur (cm).
-	 * @param HalfAngle  Demi-angle (degrés).
+	 * @param ConeHalfAngle  Demi-angle (degrés).
 	 * @return true si le point est dans le cône.
 	 */
 	static bool IsInCone(const FVector& Origin, const FVector& Direction, const FVector& Point, float Length, float ConeHalfAngle);

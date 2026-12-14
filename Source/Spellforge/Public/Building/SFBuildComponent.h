@@ -8,6 +8,7 @@
 #include "SFBuildComponent.generated.h"
 
 class ASFBuildable;
+class UEnhancedInputLocalPlayerSubsystem;
 class UInputAction;
 class UInputMappingContext;
 class UMaterialInterface;
@@ -52,7 +53,7 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	/**
-	 * Retire l'aperçu.
+	 * Retire l'aperçu et le contexte d'entrée de la construction.
 	 * @param EndPlayReason  Raison de la fin de jeu.
 	 */
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -137,6 +138,11 @@ public:
 	/** Pas de rotation sur grille. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Building|Grid", meta = (ClampMin = "1", Units = "deg"))
 	float GridRotationStep = 30.f;
+
+	/** Pas auquel le cap de la vue est arrondi pour orienter l'objet sur la grille. */
+	// TODO-DESIGN : valeur provisoire
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SpellForge|Building|Grid", meta = (ClampMin = "1", Units = "deg"))
+	float GridViewAlignmentStep = 90.f;
 
 	/** Portée de visée en mode grille. */
 	// TODO-DESIGN : valeur provisoire
@@ -262,6 +268,9 @@ private:
 	/** Action d'activation (E). */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ActivateAction;
+
+	/** Sous-système auquel le contexte d'entrée a été ajouté, pour l'en retirer. */
+	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> InputSubsystem;
 
 	/** Objet porté. */
 	TWeakObjectPtr<ASFBuildable> HeldBuildable;

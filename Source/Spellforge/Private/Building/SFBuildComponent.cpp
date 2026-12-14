@@ -60,6 +60,10 @@ void USFBuildComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 void USFBuildComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	ClearPreview();
+	if (InputSubsystem.IsValid() && BuildMappingContext)
+	{
+		InputSubsystem->RemoveMappingContext(BuildMappingContext);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -86,6 +90,7 @@ void USFBuildComponent::TryBindInput()
 	BuildMappingContext->MapKey(RotateAction, EKeys::MouseWheelAxis);
 	BuildMappingContext->MapKey(ActivateAction, EKeys::E);
 	Subsystem->AddMappingContext(BuildMappingContext, 2);
+	InputSubsystem = Subsystem;
 
 	Input->BindAction(RotateAction, ETriggerEvent::Triggered, this, &USFBuildComponent::HandleRotateInput);
 	Input->BindAction(ActivateAction, ETriggerEvent::Started, this, &USFBuildComponent::ToggleTargetActivation);
@@ -235,15 +240,13 @@ USFBuildComponent::FPlacement USFBuildComponent::ComputeFreePlacement(const ASFB
 
 	const float Support = SFBuildMath::SupportExtent(Extent, Placement.Rotation, Direction);
 	const float Distance = GetOwner()->GetSimpleCollisionRadius() + FreeDistance + Support;
-	FVector Center = ViewLocation + Direction * Distance;
+	Placement.Location = ViewLocation + Direction * Distance - Placement.Rotation.RotateVector(BoxCenter);
 
 	FHitResult Hit;
 	if (TraceView(Distance + Support, Hit))
 	{
-		Center = Hit.ImpactPoint + Hit.ImpactNormal * SFBuildMath::SupportExtent(Extent, Placement.Rotation, Hit.ImpactNormal);
+		Placement.Location = SFBuildMath::PivotAgainstSurface(Hit.ImpactPoint, Hit.ImpactNormal, Placement.Rotation, BoxCenter, Extent);
 	}
-
-	Placement.Location = Center - Placement.Rotation.RotateVector(BoxCenter);
 	Placement.bValid = IsSpaceFree(Buildable, Placement, bFreeModeBlocksOverlap);
 	return Placement;
 }
@@ -293,7 +296,7 @@ bool USFBuildComponent::ComputeGridPlacement(const ASFBuildable& Buildable, FPla
 			SFBuildMath::SupportExtent(LocalExtent, TargetInFrame, FVector::UpVector));
 	}
 
-	const float Yaw = SFBuildMath::SnapAngle(ViewRotation.Yaw - Frame.Rotator().Yaw, 90.f);
+	const float Yaw = SFBuildMath::SnapAngle(ViewRotation.Yaw - Frame.Rotator().Yaw, GridViewAlignmentStep);
 	const FQuat LocalRotation = FRotator(0.f, Yaw, 0.f).Quaternion() * RotationOffset.Quaternion();
 
 	const FVector LocalHit = Frame.UnrotateVector(Hit.ImpactPoint - Origin);
@@ -474,15 +477,18 @@ void USFBuildComponent::MoveToSafeDrop(ASFBuildable& Buildable) const
 
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(SFBuildDrop), false, GetOwner());
 	Params.AddIgnoredActor(&Buildable);
-	FHitResult Hit;
-	if (!GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, Buildable.GetActorLocation(), ECC_Visibility, Params))
-	{
-		return;
-	}
 
 	FVector BoxCenter, Extent;
 	Buildable.GetPlacementBox(BoxCenter, Extent);
-	const float Support = SFBuildMath::SupportExtent(Extent, Buildable.GetActorQuat(), Hit.ImpactNormal);
-	// La vitesse d'un lancer est conservée.
-	Buildable.SetActorLocation(Hit.ImpactPoint + Hit.ImpactNormal * Support, false, nullptr, ETeleportType::TeleportPhysics);
+	const FQuat Rotation = Buildable.GetActorQuat();
+
+	// On vise le centre de l'encombrement : le pivot peut être ailleurs (à la base du mesh, par exemple).
+	const FVector Center = Buildable.GetActorLocation() + Rotation.RotateVector(BoxCenter);
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, ViewLocation, Center, ECC_Visibility, Params))
+	{
+		// La vitesse d'un lancer est conservée.
+		Buildable.SetActorLocation(SFBuildMath::PivotAgainstSurface(Hit.ImpactPoint, Hit.ImpactNormal, Rotation, BoxCenter, Extent),
+			false, nullptr, ETeleportType::TeleportPhysics);
+	}
 }

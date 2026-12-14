@@ -37,6 +37,16 @@ bool FSFBuildMathTest::RunTest(const FString& Parameters)
 	const FVector Extent(50.f, 50.f, 5.f);
 	TestEqual(TEXT("À plat"), SFBuildMath::SupportExtent(Extent, FQuat::Identity, FVector::UpVector), 5.f, 0.01f);
 	TestEqual(TEXT("Debout"), SFBuildMath::SupportExtent(Extent, FRotator(90.f, 0.f, 0.f).Quaternion(), FVector::UpVector), 50.f, 0.01f);
+
+	// Pivot à la base d'un objet de 1 m : au sol il touche le point, contre un mur il est décalé d'une demi-largeur.
+	const FVector BaseCenter(0.f, 0.f, 50.f);
+	const FVector HalfCube(50.f);
+	TestEqual(TEXT("Pivot décentré, au sol"),
+		SFBuildMath::PivotAgainstSurface(FVector::ZeroVector, FVector::UpVector, FQuat::Identity, BaseCenter, HalfCube),
+		FVector::ZeroVector, 0.01f);
+	TestEqual(TEXT("Pivot décentré, contre un mur"),
+		SFBuildMath::PivotAgainstSurface(FVector::ZeroVector, -FVector::ForwardVector, FQuat::Identity, BaseCenter, HalfCube),
+		FVector(-50.f, 0.f, -50.f), 0.01f);
 	return true;
 }
 

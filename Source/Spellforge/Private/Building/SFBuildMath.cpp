@@ -20,6 +20,12 @@ float SFBuildMath::SupportExtent(const FVector& Extent, const FQuat& Rotation, c
 		+ FMath::Abs(FVector::DotProduct(Rotation.GetAxisZ(), Direction)) * Extent.Z;
 }
 
+FVector SFBuildMath::PivotAgainstSurface(
+	const FVector& Contact, const FVector& Normal, const FQuat& Rotation, const FVector& BoxCenter, const FVector& Extent)
+{
+	return Contact + Normal * SupportExtent(Extent, Rotation, Normal) - Rotation.RotateVector(BoxCenter);
+}
+
 float SFBuildMath::SnapToCells(float Coord, float HalfSize, float CellSize)
 {
 	if (CellSize <= 0.f)
