@@ -8,6 +8,13 @@
 #include "Sound/SoundClass.h"
 #include "Sound/SoundMix.h"
 #include "UI/SFFeedbackSettings.h"
+#include "UI/SFOptionsSettings.h"
+
+USFGameUserSettings::USFGameUserSettings(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	ResetSpellForgeValues();
+}
 
 USFGameUserSettings* USFGameUserSettings::GetSFSettings()
 {
@@ -24,12 +31,17 @@ USFGameUserSettings* USFGameUserSettings::GetSFSettings()
 void USFGameUserSettings::SetToDefaults()
 {
 	Super::SetToDefaults();
+	ResetSpellForgeValues();
+}
 
-	MouseSensitivity = 1.f;
-	FieldOfView = DefaultFieldOfView;
-	MusicVolume = 1.f;
-	SfxVolume = 1.f;
-	Language = TEXT("fr");
+void USFGameUserSettings::ResetSpellForgeValues()
+{
+	const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
+	MouseSensitivity = Options->DefaultMouseSensitivity;
+	FieldOfView = Options->DefaultFieldOfView;
+	MusicVolume = Options->DefaultMusicVolume;
+	SfxVolume = Options->DefaultSfxVolume;
+	Language = Options->DefaultLanguage;
 	bReducedEffects = false;
 }
 
@@ -43,18 +55,20 @@ void USFGameUserSettings::ValidateSettings()
 	SetSfxVolume(SfxVolume);
 	if (Language != TEXT("fr") && Language != TEXT("en"))
 	{
-		Language = TEXT("fr");
+		Language = GetDefault<USFOptionsSettings>()->DefaultLanguage;
 	}
 }
 
 void USFGameUserSettings::SetMouseSensitivity(float Value)
 {
-	MouseSensitivity = FMath::Clamp(Value, MinMouseSensitivity, MaxMouseSensitivity);
+	const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
+	MouseSensitivity = FMath::Clamp(Value, Options->MinMouseSensitivity, Options->MaxMouseSensitivity);
 }
 
 void USFGameUserSettings::SetFieldOfView(float Value)
 {
-	FieldOfView = FMath::Clamp(Value, MinFieldOfView, MaxFieldOfView);
+	const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
+	FieldOfView = FMath::Clamp(Value, Options->MinFieldOfView, Options->MaxFieldOfView);
 }
 
 void USFGameUserSettings::SetMusicVolume(float Value)

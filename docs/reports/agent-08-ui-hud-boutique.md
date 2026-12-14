@@ -19,7 +19,8 @@ Code dans `Public/UI/` et `Private/UI/`, traduction anglaise dans `Content/40_UI
 | `USFOptionsWidget` | Sensibilité, FOV, musique, SFX, langue, qualité, réduction des effets | mise en page construite en C++ sans Blueprint |
 | `USFGameUserSettings` | Réglages persistants (FOV 90) | `Get SF Game User Settings`, délégué `OnSettingsChanged` |
 | `USFFeedbackSubsystem` | Sons et brûlure | `PlayCue`, `PlayCueAtLocation`, `SetBurnLevel` |
-| `USFFeedbackSettings` | Sons et classes sonores (Project Settings > Game > SpellForge Feedback) | |
+| `USFFeedbackSettings` | Sons, classes sonores, classe du widget de brûlure (Project Settings > Game > SpellForge Feedback) | |
+| `USFOptionsSettings` | Bornes et valeurs par défaut des options (Project Settings > Game > SpellForge Options) | |
 | `USFBurnOverlayWidget` | Voile de brûlure dessiné en C++ | `SetBurnLevel` |
 | `SFUIText` | String Table `SFUI` (source française) | `Get`, `FormatMoney`, `FormatGain` |
 
@@ -91,7 +92,13 @@ Au début du contact : `Set Burn Level (Contact)` ; en marchant dessus : `Standi
 Créer une `SoundClass` `SC_SF_Music` **sans parent** dans `Content/60_Audio/SF/`, la choisir dans Project Settings >
 Game > SpellForge Feedback > `Music Sound Class`, et l'assigner aux futures musiques.
 
-### 9. Traduction et packaging
+### 9. Réglage de la brûlure (facultatif)
+1. Créer un Blueprint `WBP_SFBurnOverlay`, parent `SFBurnOverlayWidget`, dans `Content/40_UI/`.
+2. Régler `Burn Color`, `Contact Opacity`, `Standing Opacity`, `Contact Thickness`, `Standing Thickness`.
+3. Project Settings > Game > SpellForge Feedback > `Burn Overlay Class` = ce Blueprint, puis committer
+   `Config/DefaultGame.ini`. Ajouter `/Game/40_UI` aux dossiers à toujours cuire.
+
+### 10. Traduction et packaging
 1. Tools > Localization Dashboard, cible `Game` : culture native **fr**, ajouter **en**, cocher « Gather From Text Files »
    sur `Source/`, puis Gather.
 2. Export Text, reporter les `msgstr` de `Content/40_UI/Localization/SFUI_en.po` dans
@@ -116,10 +123,25 @@ Game > SpellForge Feedback > `Music Sound Class`, et l'assigner aux futures musi
 7. Brûlure : appeler `Set Burn Level` depuis le Level Blueprint (`Contact`, `Standing`, `None`), puis cocher
    « Réduction des effets » : le voile disparaît.
 
+## Revue QA, passe 1
+
+| Correction | Traitement |
+| --- | --- |
+| 1. Bornes et défauts en constantes | Déplacés dans `USFOptionsSettings` (`UPROPERTY(Config)`), lus par les réglages, l'écran d'options et le test |
+| 2. Brûlure impossible à régler | `USFFeedbackSettings::BurnOverlayClass`, classe C++ par défaut (étape 9) |
+| 3. Commentaires incomplets | `@param` ajoutés au constructeur de `USFMenuWidgetBase` et à `NativePaint` |
+
+Remarques non bloquantes, **non traitées** : `PushSoundMixModifier` rappelé à chaque mouvement de curseur ; options
+perdues si le jeu est quitté écran ouvert ; fenêtre de vente `0.1` en dur ; atténuation du son d'extraction, portée du
+volume SFX et cohabitation avec le menu pause de `BP_SFPlayerController` à vérifier en jeu. La suppression totale de la
+brûlure par « réduction des effets » reste à valider par le design.
+
 ## Limites connues
 
 - Une seule intensité de brûlure à la fois : avec deux sources qui se chevauchent, le dernier appel gagne.
 - La langue ne change pas en PIE (cela traduirait l'éditeur).
+- Les bornes du FOV et de la sensibilité existent en double : `USFOptionsSettings` et `ASFPlayerController` (sf-02).
+  Les modifier aux deux endroits, en attendant un contrat.
 - Aucune musique n'existe dans le projet.
 
 ## Demandes
@@ -137,6 +159,7 @@ Game > SpellForge Feedback > `Music Sound Class`, et l'assigner aux futures musi
 | Tremblement : durée, amplitude | `USFHUDWidget` | 0,4 s ; 8 px |
 | Gain : durée, montée | `USFHUDWidget` | 2 s ; 30 px |
 | Brûlure : opacité, épaisseur (contact / dessus) | `USFBurnOverlayWidget` | 0,3 / 0,75 ; 12 % / 25 % |
-| Bornes du FOV et de la sensibilité | `USFGameUserSettings` | 60 à 120° ; 0,1 à 5 |
-| Langue par défaut | `USFGameUserSettings` | français |
+| Bornes du FOV et de la sensibilité | `USFOptionsSettings` | 60 à 120° ; 0,1 à 5 |
+| Sensibilité et volumes par défaut | `USFOptionsSettings` | 1 ; 100 % |
+| Langue par défaut | `USFOptionsSettings` | français |
 | Choix des sons d'extraction et de prise | `USFFeedbackSettings` | `SFX_Rbx_Pop`, `SFX_Rbx_Pickup` |

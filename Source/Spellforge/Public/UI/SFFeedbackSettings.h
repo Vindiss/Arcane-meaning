@@ -9,6 +9,7 @@
 
 class USoundBase;
 class USoundClass;
+class USFBurnOverlayWidget;
 
 /** Réglages du feedback, dans Project Settings > Game > SpellForge Feedback. */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "SpellForge Feedback"))
@@ -46,6 +47,10 @@ public:
 	/** Son de déplacement de l'ascenseur. */
 	UPROPERTY(Config, EditAnywhere, Category = "SpellForge|Feedback")
 	TSoftObjectPtr<USoundBase> ElevatorSound;
+
+	/** Widget de brûlure ; un Blueprint enfant permet de régler couleur, opacités et épaisseurs. */
+	UPROPERTY(Config, EditAnywhere, Category = "SpellForge|Feedback")
+	TSoftClassPtr<USFBurnOverlayWidget> BurnOverlayClass;
 
 	/** Classe sonore pilotée par le volume SFX (classe par défaut du moteur). */
 	UPROPERTY(Config, EditAnywhere, Category = "SpellForge|Feedback")

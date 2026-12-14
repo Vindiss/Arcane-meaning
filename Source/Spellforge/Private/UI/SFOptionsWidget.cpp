@@ -16,6 +16,7 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "UI/SFGameUserSettings.h"
+#include "UI/SFOptionsSettings.h"
 #include "UI/SFUIText.h"
 
 namespace
@@ -194,15 +195,16 @@ void USFOptionsWidget::LoadFromSettings()
 	{
 		return;
 	}
+	const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
 	if (SensitivitySlider)
 	{
-		SensitivitySlider->SetValue(FMath::GetRangePct(USFGameUserSettings::MinMouseSensitivity,
-			USFGameUserSettings::MaxMouseSensitivity, Settings->GetMouseSensitivity()));
+		SensitivitySlider->SetValue(FMath::GetRangePct(Options->MinMouseSensitivity,
+			Options->MaxMouseSensitivity, Settings->GetMouseSensitivity()));
 	}
 	if (FovSlider)
 	{
-		FovSlider->SetValue(FMath::GetRangePct(USFGameUserSettings::MinFieldOfView,
-			USFGameUserSettings::MaxFieldOfView, Settings->GetFieldOfView()));
+		FovSlider->SetValue(FMath::GetRangePct(Options->MinFieldOfView,
+			Options->MaxFieldOfView, Settings->GetFieldOfView()));
 	}
 	if (MusicSlider)
 	{
@@ -278,7 +280,8 @@ void USFOptionsWidget::HandleSensitivityChanged(float Value)
 	USFGameUserSettings* Settings = USFGameUserSettings::GetSFSettings();
 	if (Settings && !bLoading)
 	{
-		Settings->SetMouseSensitivity(FMath::Lerp(USFGameUserSettings::MinMouseSensitivity, USFGameUserSettings::MaxMouseSensitivity, Value));
+		const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
+		Settings->SetMouseSensitivity(FMath::Lerp(Options->MinMouseSensitivity, Options->MaxMouseSensitivity, Value));
 		Commit();
 	}
 }
@@ -288,7 +291,8 @@ void USFOptionsWidget::HandleFovChanged(float Value)
 	USFGameUserSettings* Settings = USFGameUserSettings::GetSFSettings();
 	if (Settings && !bLoading)
 	{
-		Settings->SetFieldOfView(FMath::Lerp(USFGameUserSettings::MinFieldOfView, USFGameUserSettings::MaxFieldOfView, Value));
+		const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
+		Settings->SetFieldOfView(FMath::Lerp(Options->MinFieldOfView, Options->MaxFieldOfView, Value));
 		Commit();
 	}
 }

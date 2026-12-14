@@ -28,13 +28,19 @@ class SPELLFORGE_API USFGameUserSettings : public UGameUserSettings
 
 public:
 	/**
+	 * Constructeur : part des valeurs par défaut de USFOptionsSettings, avant la lecture du fichier du joueur.
+	 * @param ObjectInitializer  Initialiseur UObject.
+	 */
+	USFGameUserSettings(const FObjectInitializer& ObjectInitializer);
+
+	/**
 	 * Réglages actifs du jeu.
 	 * @return nullptr (avec un avertissement unique) si la classe n'est pas déclarée dans les réglages du projet.
 	 */
 	UFUNCTION(BlueprintPure, Category = "SpellForge|Options", meta = (DisplayName = "Get SF Game User Settings"))
 	static USFGameUserSettings* GetSFSettings();
 
-	/** Remet tous les réglages, moteur et SpellForge, à leur valeur par défaut (FOV 90). */
+	/** Remet tous les réglages, moteur et SpellForge, à leur valeur par défaut (voir USFOptionsSettings). */
 	virtual void SetToDefaults() override;
 
 	/** Ramène les valeurs lues dans le fichier à l'intérieur de leurs bornes. */
@@ -42,7 +48,7 @@ public:
 
 	/**
 	 * Fixe la sensibilité de la souris.
-	 * @param Value  Multiplicateur, borné à [MinMouseSensitivity, MaxMouseSensitivity].
+	 * @param Value  Multiplicateur, borné par USFOptionsSettings.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Options")
 	void SetMouseSensitivity(float Value);
@@ -53,7 +59,7 @@ public:
 
 	/**
 	 * Fixe le champ de vision.
-	 * @param Value  Angle en degrés, borné à [MinFieldOfView, MaxFieldOfView].
+	 * @param Value  Angle en degrés, borné par USFOptionsSettings.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Options")
 	void SetFieldOfView(float Value);
@@ -126,34 +132,29 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "SpellForge|Options")
 	FSFOnSettingsChangedSignature OnSettingsChanged;
 
-	// TODO-DESIGN : valeur provisoire (mêmes bornes que le contrôleur du joueur)
-	static constexpr float MinMouseSensitivity = 0.1f;
-	static constexpr float MaxMouseSensitivity = 5.f;
-	static constexpr float MinFieldOfView = 60.f;
-	static constexpr float MaxFieldOfView = 120.f;
-	/** Champ de vision par défaut (GDD : 90°). */
-	static constexpr float DefaultFieldOfView = 90.f;
-
 private:
+	/** Replace les réglages SpellForge sur les valeurs par défaut de USFOptionsSettings. */
+	void ResetSpellForgeValues();
+
 	/** Sensibilité de la souris. */
 	UPROPERTY(Config)
-	float MouseSensitivity = 1.f;
+	float MouseSensitivity;
 
 	/** Champ de vision en degrés. */
 	UPROPERTY(Config)
-	float FieldOfView = DefaultFieldOfView;
+	float FieldOfView;
 
 	/** Volume de la musique. */
 	UPROPERTY(Config)
-	float MusicVolume = 1.f;
+	float MusicVolume;
 
 	/** Volume des effets sonores. */
 	UPROPERTY(Config)
-	float SfxVolume = 1.f;
+	float SfxVolume;
 
 	/** Code de langue. */
 	UPROPERTY(Config)
-	FString Language = TEXT("fr");
+	FString Language;
 
 	/** Réduction des effets visuels. */
 	UPROPERTY(Config)

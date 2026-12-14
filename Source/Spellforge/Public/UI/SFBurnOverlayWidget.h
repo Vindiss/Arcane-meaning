@@ -47,6 +47,13 @@ public:
 protected:
 	/**
 	 * Dessine un dégradé sur les quatre bords. Appelée par Slate à chaque image.
+	 * @param Args               Contexte de dessin Slate.
+	 * @param AllottedGeometry   Zone occupée par le widget.
+	 * @param MyCullingRect      Rectangle de découpe.
+	 * @param OutDrawElements    Liste qui reçoit les éléments dessinés.
+	 * @param LayerId            Couche de départ.
+	 * @param InWidgetStyle      Style hérité du parent.
+	 * @param bParentEnabled     true si le parent est actif.
 	 * @return Dernière couche utilisée.
 	 */
 	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,

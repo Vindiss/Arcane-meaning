@@ -4,6 +4,7 @@
 #include "UI/SFFeedbackSettings.h"
 #include "UI/SFFeedbackSubsystem.h"
 #include "UI/SFGameUserSettings.h"
+#include "UI/SFOptionsSettings.h"
 #include "UI/SFUIText.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -20,19 +21,20 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFUISettingsTest, "Spellforge.UI.Settings",
 bool FSFUISettingsTest::RunTest(const FString& Parameters)
 {
 	USFGameUserSettings* Settings = NewObject<USFGameUserSettings>();
+	const USFOptionsSettings* Options = GetDefault<USFOptionsSettings>();
 	Settings->SetToDefaults();
-	TestEqual(TEXT("FOV par défaut"), Settings->GetFieldOfView(), 90.f);
-	TestEqual(TEXT("Langue par défaut"), Settings->GetLanguage(), FString(TEXT("fr")));
+	TestEqual(TEXT("FOV par défaut"), Settings->GetFieldOfView(), Options->DefaultFieldOfView);
+	TestEqual(TEXT("Langue par défaut"), Settings->GetLanguage(), Options->DefaultLanguage);
 	TestFalse(TEXT("Effets non réduits"), Settings->AreEffectsReduced());
 
 	Settings->SetFieldOfView(500.f);
-	TestEqual(TEXT("FOV borné"), Settings->GetFieldOfView(), USFGameUserSettings::MaxFieldOfView);
+	TestEqual(TEXT("FOV borné"), Settings->GetFieldOfView(), Options->MaxFieldOfView);
 	Settings->SetMouseSensitivity(0.f);
-	TestEqual(TEXT("Sensibilité bornée"), Settings->GetMouseSensitivity(), USFGameUserSettings::MinMouseSensitivity);
+	TestEqual(TEXT("Sensibilité bornée"), Settings->GetMouseSensitivity(), Options->MinMouseSensitivity);
 	Settings->SetSfxVolume(2.f);
 	TestEqual(TEXT("Volume borné"), Settings->GetSfxVolume(), 1.f);
 	Settings->SetLanguage(TEXT("xx"));
-	TestEqual(TEXT("Langue inconnue ignorée"), Settings->GetLanguage(), FString(TEXT("fr")));
+	TestEqual(TEXT("Langue inconnue ignorée"), Settings->GetLanguage(), Options->DefaultLanguage);
 	return true;
 }
 

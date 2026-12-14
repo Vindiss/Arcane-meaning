@@ -4,10 +4,12 @@
 
 #include "Sound/SoundBase.h"
 #include "Sound/SoundClass.h"
+#include "UI/SFBurnOverlayWidget.h"
 
 USFFeedbackSettings::USFFeedbackSettings()
 {
 	CategoryName = TEXT("Game");
+	BurnOverlayClass = USFBurnOverlayWidget::StaticClass();
 
 	// Valeurs par défaut, remplaçables dans les réglages projet.
 	auto Sound = [](const TCHAR* Path) { return TSoftObjectPtr<USoundBase>(FSoftObjectPath(Path)); };

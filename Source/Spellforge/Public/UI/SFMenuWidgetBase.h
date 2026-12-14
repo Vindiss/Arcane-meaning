@@ -16,7 +16,10 @@ class SPELLFORGE_API USFMenuWidgetBase : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	/** Constructeur : écran d'options C++ par défaut. */
+	/**
+	 * Constructeur : écran d'options C++ par défaut.
+	 * @param ObjectInitializer  Initialiseur UObject.
+	 */
 	USFMenuWidgetBase(const FObjectInitializer& ObjectInitializer);
 
 	/** Masque ce menu et affiche l'écran d'options par-dessus. */

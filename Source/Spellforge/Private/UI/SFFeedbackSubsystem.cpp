@@ -147,7 +147,12 @@ void USFFeedbackSubsystem::RefreshBurnOverlay()
 		{
 			return;
 		}
-		BurnOverlay = CreateWidget<USFBurnOverlayWidget>(Player, USFBurnOverlayWidget::StaticClass());
+		UClass* OverlayClass = GetDefault<USFFeedbackSettings>()->BurnOverlayClass.LoadSynchronous();
+		if (!OverlayClass)
+		{
+			OverlayClass = USFBurnOverlayWidget::StaticClass();
+		}
+		BurnOverlay = CreateWidget<USFBurnOverlayWidget>(Player, OverlayClass);
 		if (BurnOverlay)
 		{
 			BurnOverlay->AddToViewport(5);
