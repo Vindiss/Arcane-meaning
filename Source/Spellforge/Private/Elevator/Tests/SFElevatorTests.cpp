@@ -40,9 +40,10 @@ namespace SFElevatorTests
 
 		/**
 		 * Construit le décor et initialise l'ascenseur.
-		 * @param bUnlockFloor2  Débloque l'étage 2 avant l'initialisation.
+		 * @param bUnlockFloor2    Débloque l'étage 2 avant l'initialisation.
+		 * @param bStartAtSurface  Fait démarrer l'ascenseur à la surface ; sinon à l'étage débloqué le plus profond.
 		 */
-		explicit FFixture(bool bUnlockFloor2)
+		explicit FFixture(bool bUnlockFloor2, bool bStartAtSurface = false)
 		{
 			World = UWorld::CreateWorld(EWorldType::Game, false);
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
@@ -73,6 +74,8 @@ namespace SFElevatorTests
 
 			Elevator = World->SpawnActor<ASFElevator>();
 			Elevator->SetSubsystems(Economy, Events, Progression);
+			// Fixé par le test : la valeur par défaut du jeu ne doit pas changer les scénarios.
+			Elevator->bStartAtSurface = bStartAtSurface;
 			Elevator->InitializeElevator();
 		}
 
@@ -231,6 +234,27 @@ bool FSFElevatorLeverTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Le levier reste actionnable pendant le trajet"), ISFInteractable::Execute_CanInteract(Lever, nullptr));
 	TestEqual(TEXT("Texte explicatif pendant le trajet"),
 		ISFInteractable::Execute_GetInteractionText(Lever).ToString(), Lever->QueueCallText.ToString());
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Démarrage à la surface : le levier d'un étage appelle l'ascenseur, sans rien vendre.
+// ---------------------------------------------------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFElevatorStartAtSurfaceTest, "Spellforge.Elevator.StartsAtSurface", SFElevatorTests::Flags)
+
+/**
+ * Vérifie le démarrage à la surface puis le premier appel depuis l'étage 1.
+ * @param Parameters  Paramètres du test (non utilisés).
+ * @return true quand le scénario a été joué en entier.
+ */
+bool FSFElevatorStartAtSurfaceTest::RunTest(const FString& Parameters)
+{
+	SFElevatorTests::FFixture Fixture(false, true);
+	TestEqual(TEXT("Attend à la surface"), Fixture.Elevator->GetCurrentFloor(), ASFElevatorStop::SurfaceFloor);
+	TestTrue(TEXT("Le levier de l'étage 1 l'appelle"), Fixture.Elevator->UseLever(Fixture.Floor1) == ESFElevatorLeverAction::Call);
+	TestTrue(TEXT("Il descend"), Fixture.Elevator->GetElevatorState() == ESFElevatorState::GoingDown);
+	TestTrue(TEXT("Il arrive à l'étage 1"), Fixture.AdvanceUntil(ESFElevatorState::Receiving, 1));
+	TestEqual(TEXT("Rien n'est vendu"), Fixture.Economy->GetMoney(), static_cast<int64>(0));
 	return true;
 }
 

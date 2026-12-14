@@ -63,6 +63,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "SpellForge|Save")
 	FDateTime SavedAtUtc;
 
+	/** Temps de jeu cumulé sur cette partie, en secondes hors pause (USFSaveSubsystem). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, SaveGame, Category = "SpellForge|Save")
+	float PlayTimeSeconds = 0.f;
+
 	/** Argent possédé (USFEconomySubsystem). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, SaveGame, Category = "SpellForge|Save|Economy")
 	int64 Money = 0;

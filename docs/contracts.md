@@ -147,7 +147,13 @@ Une sauvegarde vierge remet tout à zéro ; seuls les articles sans livraison re
 | --- | --- |
 | `SaveGame() -> bool` | Collecte via `ISFSaveable`, puis écrit sur disque |
 | `LoadGame() -> bool` | Relit le fichier et l'applique aux subsystems, aux objets enregistrés et aux acteurs du monde courant |
-| `HasSaveGame() -> bool` | Indique si un fichier existe |
+| `HasSaveGame() -> bool` | Indique si un fichier existe pour l'emplacement actif |
+| `HasAnySaveGame() -> bool` | Indique si au moins un emplacement est occupé |
+| `OpenSlot(int32) -> bool` | Rend un emplacement actif et le charge |
+| `StartNewGame() -> bool` | Ouvre le premier emplacement libre, sans toucher aux autres |
+| `DeleteSlot(int32) -> bool` | Efface un emplacement |
+| `GetSlotInfo(int32) -> FSFSaveSlotInfo`, `GetSlotCount()`, `GetSlotName(int32)` | Résumé des emplacements (`SaveSlotCount`, 4 par défaut) |
+| `CloseActiveSlot()` | Menu principal : plus aucune écriture jusqu'à `OpenSlot` |
 | `DeleteSaveGame() -> bool` | **Nouvelle partie** : supprime le fichier, applique une sauvegarde vierge (`ReadFromSave`) aux subsystems, aux objets inscrits et aux acteurs du monde courant, puis diffuse `OnAfterLoad`. Renvoie true si aucun fichier ne subsiste |
 | `IsSaveWriteBlocked() -> bool` | Vrai si l'écriture est bloquée (fichier illisible et copie de secours impossible) |
 | `GetCurrentSave() -> USFSaveGame*` | Sauvegarde en mémoire |

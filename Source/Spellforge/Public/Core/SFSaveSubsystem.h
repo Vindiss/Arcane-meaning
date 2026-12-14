@@ -27,6 +27,41 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSFOnSaveGameEventSignature, USFSave
  */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSFOnSaveCompletedSignature, USFSaveGame*, SaveGame, bool, bSuccess);
 
+/** Résumé d'un emplacement de sauvegarde, pour l'écran de choix. */
+USTRUCT(BlueprintType)
+struct SPELLFORGE_API FSFSaveSlotInfo
+{
+	GENERATED_BODY()
+
+	/** Numéro de l'emplacement, à partir de 0. */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	int32 SlotIndex = 0;
+
+	/** Un fichier existe dans cet emplacement. */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	bool bExists = false;
+
+	/** Le fichier a pu être lu (faux : illisible ou d'une version plus récente). */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	bool bReadable = false;
+
+	/** Argent possédé. */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	int64 Money = 0;
+
+	/** Argent total gagné. */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	int64 TotalMoneyEarned = 0;
+
+	/** Temps de jeu en secondes. */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	float PlayTimeSeconds = 0.f;
+
+	/** Date de la dernière écriture (UTC). */
+	UPROPERTY(BlueprintReadOnly, Category = "SpellForge|Save")
+	FDateTime SavedAtUtc;
+};
+
 /**
  * Sauvegarde de la partie (GDD §18.1) : automatique toutes les 15 min de jeu non pausé (réglable) et à la fermeture.
  *
@@ -44,6 +79,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSFOnSaveCompletedSignature, USFSav
  *
  * Fichier illisible ou d'une version plus récente : il est copié dans un slot de secours avant toute écriture.
  * Si la copie échoue, toute écriture est bloquée pour la session (voir IsSaveWriteBlocked).
+ *
+ * Emplacements : une seule partie est active à la fois. Toutes les fonctions sans numéro portent sur l'emplacement actif.
+ * Le menu principal le ferme (CloseActiveSlot) : rien n'est écrit tant qu'aucune partie n'est rouverte.
  */
 UCLASS()
 class SPELLFORGE_API USFSaveSubsystem : public UGameInstanceSubsystem
@@ -90,6 +128,65 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
 	bool DeleteSaveGame();
+
+	/** @return Nombre d'emplacements de sauvegarde (USFCoreSettings::SaveSlotCount). */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Save")
+	int32 GetSlotCount() const;
+
+	/**
+	 * Nom du fichier d'un emplacement. Le premier garde le nom historique, donc l'ancienne sauvegarde.
+	 * @param SlotIndex  Numéro à partir de 0.
+	 * @return Nom du slot Unreal.
+	 */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Save")
+	FString GetSlotName(int32 SlotIndex) const;
+
+	/**
+	 * Lit le résumé d'un emplacement sans le charger.
+	 * @param SlotIndex  Numéro à partir de 0.
+	 * @return Résumé (bExists faux si l'emplacement est libre ou le numéro invalide).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
+	FSFSaveSlotInfo GetSlotInfo(int32 SlotIndex) const;
+
+	/** @return true si au moins un emplacement contient une sauvegarde. */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Save")
+	bool HasAnySaveGame() const;
+
+	/**
+	 * Rend un emplacement actif et le charge (partie neuve s'il est libre). La partie précédente n'est pas écrite ici.
+	 * @param SlotIndex  Numéro à partir de 0.
+	 * @return false si le numéro est invalide.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
+	bool OpenSlot(int32 SlotIndex);
+
+	/**
+	 * Nouvelle partie dans le premier emplacement libre. Les sauvegardes existantes ne sont pas touchées.
+	 * @return false si tous les emplacements sont occupés.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
+	bool StartNewGame();
+
+	/**
+	 * Efface définitivement la sauvegarde d'un emplacement.
+	 * @param SlotIndex  Numéro à partir de 0.
+	 * @return true si aucun fichier ne subsiste.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
+	bool DeleteSlot(int32 SlotIndex);
+
+	/** Ferme la partie active (menu principal) : plus de sauvegarde ni de temps de jeu jusqu'à OpenSlot. */
+	UFUNCTION(BlueprintCallable, Category = "SpellForge|Save")
+	void CloseActiveSlot() { bSlotOpen = false; }
+
+	/** @return Numéro de l'emplacement actif. */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Save")
+	int32 GetActiveSlotIndex() const { return ActiveSlotIndex; }
+
+	/** @return true si une partie est ouverte et peut être écrite. */
+	UFUNCTION(BlueprintPure, Category = "SpellForge|Save")
+	bool IsSlotOpen() const { return bSlotOpen; }
 
 	/**
 	 * Sauvegarde en mémoire (dernière lue ou écrite).
@@ -240,6 +337,12 @@ private:
 
 	/** Vrai si l'écriture sur disque est interdite (fichier illisible non sauvegardé en secours). */
 	bool bWriteBlocked = false;
+
+	/** Emplacement actif, à partir de 0. */
+	int32 ActiveSlotIndex = 0;
+
+	/** Faux dans le menu principal : aucune écriture. Vrai au départ, pour les essais lancés directement dans un niveau. */
+	bool bSlotOpen = true;
 
 	/** Sauvegarde automatique périodique active. */
 	bool bAutoSaveEnabled = true;

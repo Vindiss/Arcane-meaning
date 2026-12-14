@@ -40,6 +40,14 @@ namespace
 		LOCTABLE_SETSTRING("SFUI", "Options.Quality", "Qualité graphique");
 		LOCTABLE_SETSTRING("SFUI", "Options.ReducedEffects", "Réduction des effets");
 		LOCTABLE_SETSTRING("SFUI", "Options.Back", "Retour");
+		LOCTABLE_SETSTRING("SFUI", "Slots.Title", "Choisir une sauvegarde");
+		LOCTABLE_SETSTRING("SFUI", "Slots.NewGame", "Nouvelle partie");
+		LOCTABLE_SETSTRING("SFUI", "Slots.Unreadable", "Sauvegarde illisible");
+		LOCTABLE_SETSTRING("SFUI", "Slots.Number", "Partie {0}");
+		LOCTABLE_SETSTRING("SFUI", "Slots.Money", "{0} $ en poche · {1} $ gagnés");
+		LOCTABLE_SETSTRING("SFUI", "Slots.Time", "Temps de jeu : {0} h {1} min · {2}");
+		LOCTABLE_SETSTRING("SFUI", "Slots.Delete", "Effacer");
+		LOCTABLE_SETSTRING("SFUI", "Slots.ConfirmDelete", "Confirmer ?");
 		LOCTABLE_SETSTRING("SFUI", "Quality.Low", "Basse");
 		LOCTABLE_SETSTRING("SFUI", "Quality.Medium", "Moyenne");
 		LOCTABLE_SETSTRING("SFUI", "Quality.High", "Haute");

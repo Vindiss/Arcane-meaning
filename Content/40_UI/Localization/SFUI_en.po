@@ -94,3 +94,35 @@ msgstr "High"
 msgctxt "SFUI,Quality.Epic"
 msgid "Épique"
 msgstr "Epic"
+
+msgctxt "SFUI,Slots.Title"
+msgid "Choisir une sauvegarde"
+msgstr "Choose a save"
+
+msgctxt "SFUI,Slots.NewGame"
+msgid "Nouvelle partie"
+msgstr "New game"
+
+msgctxt "SFUI,Slots.Unreadable"
+msgid "Sauvegarde illisible"
+msgstr "Unreadable save"
+
+msgctxt "SFUI,Slots.Number"
+msgid "Partie {0}"
+msgstr "Game {0}"
+
+msgctxt "SFUI,Slots.Money"
+msgid "{0} $ en poche · {1} $ gagnés"
+msgstr "${0} held · ${1} earned"
+
+msgctxt "SFUI,Slots.Time"
+msgid "Temps de jeu : {0} h {1} min · {2}"
+msgstr "Play time: {0} h {1} min · {2}"
+
+msgctxt "SFUI,Slots.Delete"
+msgid "Effacer"
+msgstr "Delete"
+
+msgctxt "SFUI,Slots.ConfirmDelete"
+msgid "Confirmer ?"
+msgstr "Confirm?"

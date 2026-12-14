@@ -57,7 +57,8 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	/**
-	 * Recense les arrêts du niveau, place l'ascenseur à l'étage débloqué le plus profond et passe en Receiving.
+	 * Recense les arrêts du niveau, place l'ascenseur à la surface (bStartAtSurface) ou à l'étage débloqué le plus
+	 * profond, et passe en Receiving.
 	 * Appelée par BeginPlay ; les tests l'appellent après SetSubsystems.
 	 */
 	void InitializeElevator();

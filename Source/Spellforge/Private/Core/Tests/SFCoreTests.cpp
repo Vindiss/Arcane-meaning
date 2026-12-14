@@ -14,9 +14,12 @@
 #include "Core/SFOreLibrary.h"
 #include "Core/SFProgressionSubsystem.h"
 #include "Core/SFSaveGame.h"
+#include "Core/SFSaveSubsystem.h"
 #include "Curves/CurveFloat.h"
 #include "Engine/DataTable.h"
 #include "Engine/GameInstance.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/ScopeExit.h"
 #include "SFCoreTestListener.h"
 #include "UObject/Package.h"
 
@@ -373,6 +376,67 @@ bool FSFSubsystemSaveRoundTripTest::RunTest(const FString& Parameters)
 
 	EconomyB->OnMoneyChanged.RemoveAll(Listener);
 	ProgressionB->OnUpgradeChanged.RemoveAll(Listener);
+	return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Emplacements de sauvegarde : nouvelle partie sans écraser, effacement, fermeture depuis le menu.
+// ---------------------------------------------------------------------------------------------------------------------
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFSaveSlotsTest, "Spellforge.Core.Save.Slots", SFCoreTests::Flags)
+
+bool FSFSaveSlotsTest::RunTest(const FString& Parameters)
+{
+	// Noms de fichiers propres au test : les sauvegardes du joueur ne sont jamais touchées.
+	USFCoreSettings* Settings = GetMutableDefault<USFCoreSettings>();
+	const FString OldName = Settings->SaveSlotName;
+	const int32 OldCount = Settings->SaveSlotCount;
+	Settings->SaveSlotName = TEXT("SpellForge_TestSlots");
+	Settings->SaveSlotCount = 3;
+
+	USFSaveSubsystem* Save = SFCoreTests::MakeSubsystem<USFSaveSubsystem>(SFCoreTests::MakeTestGameInstance());
+	auto DeleteTestFiles = [Save, Settings]()
+	{
+		for (int32 Index = 0; Index < 3; ++Index)
+		{
+			UGameplayStatics::DeleteGameInSlot(Save->GetSlotName(Index), Settings->SaveUserIndex);
+		}
+	};
+	DeleteTestFiles();
+	ON_SCOPE_EXIT
+	{
+		DeleteTestFiles();
+		Settings->SaveSlotName = OldName;
+		Settings->SaveSlotCount = OldCount;
+	};
+
+	TestEqual(TEXT("Le 1er emplacement garde le nom historique"), Save->GetSlotName(0), FString(TEXT("SpellForge_TestSlots")));
+	TestEqual(TEXT("Le 2e ajoute _2"), Save->GetSlotName(1), FString(TEXT("SpellForge_TestSlots_2")));
+	TestFalse(TEXT("Aucune sauvegarde au départ"), Save->HasAnySaveGame());
+
+	TestTrue(TEXT("Nouvelle partie"), Save->StartNewGame());
+	TestEqual(TEXT("... dans l'emplacement 0"), Save->GetActiveSlotIndex(), 0);
+	Save->GetCurrentSave()->Money = 123;
+	TestTrue(TEXT("Écriture"), Save->SaveGame());
+
+	TestTrue(TEXT("2e nouvelle partie"), Save->StartNewGame());
+	TestEqual(TEXT("... dans l'emplacement 1"), Save->GetActiveSlotIndex(), 1);
+	TestEqual(TEXT("... qui repart de zéro"), Save->GetCurrentSave()->Money, int64(0));
+	Save->SaveGame();
+	TestEqual(TEXT("La 1re partie est intacte"), Save->GetSlotInfo(0).Money, int64(123));
+
+	Save->StartNewGame();
+	Save->SaveGame();
+	TestFalse(TEXT("Plus d'emplacement libre"), Save->StartNewGame());
+
+	TestTrue(TEXT("Effacer l'emplacement 1"), Save->DeleteSlot(1));
+	TestFalse(TEXT("... il est libre"), Save->GetSlotInfo(1).bExists);
+	TestTrue(TEXT("... et les autres restent"), Save->GetSlotInfo(0).bExists);
+	TestFalse(TEXT("Numéro invalide refusé"), Save->OpenSlot(7));
+
+	Save->OpenSlot(0);
+	TestEqual(TEXT("Rouvrir relit la 1re partie"), Save->GetCurrentSave()->Money, int64(123));
+	Save->CloseActiveSlot();
+	TestFalse(TEXT("Partie fermée : aucune écriture"), Save->SaveGame());
 	return true;
 }
 

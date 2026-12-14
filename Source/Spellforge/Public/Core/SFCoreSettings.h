@@ -45,11 +45,15 @@ public:
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Save", meta = (ClampMin = "10", Units = "s"))
 	float AutoSaveIntervalSeconds = 900.f;
 
-	/** Nom du slot de sauvegarde. */
+	/** Nom du slot de sauvegarde du premier emplacement ; les suivants ajoutent « _2 », « _3 »… */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Save")
 	FString SaveSlotName = TEXT("SpellForge_Save");
 
 	/** Index utilisateur du slot de sauvegarde. */
 	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Save", meta = (ClampMin = "0"))
 	int32 SaveUserIndex = 0;
+
+	/** Nombre d'emplacements de sauvegarde proposés au joueur. */
+	UPROPERTY(Config, EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Save", meta = (ClampMin = "1", ClampMax = "8"))
+	int32 SaveSlotCount = 4;
 };

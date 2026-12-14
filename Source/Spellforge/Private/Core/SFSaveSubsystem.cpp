@@ -66,10 +66,17 @@ void USFSaveSubsystem::Deinitialize()
 bool USFSaveSubsystem::SaveGame()
 {
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
+	const FString SlotName = GetSlotName(ActiveSlotIndex);
+
+	if (!bSlotOpen)
+	{
+		// Menu principal : aucune partie en cours, on n'écrit rien.
+		return false;
+	}
 
 	if (bWriteBlocked)
 	{
-		UE_LOG(LogSFSave, Error, TEXT("Sauvegarde '%s' bloquée : le fichier existant est illisible et n'a pas pu être copié en secours."), *Settings->SaveSlotName);
+		UE_LOG(LogSFSave, Error, TEXT("Sauvegarde '%s' bloquée : le fichier existant est illisible et n'a pas pu être copié en secours."), *SlotName);
 		OnSaveCompleted.Broadcast(CurrentSave, false);
 		return false;
 	}
@@ -96,10 +103,10 @@ bool USFSaveSubsystem::SaveGame()
 	CurrentSave->SaveVersion = USFSaveGame::CurrentSaveVersion;
 	CurrentSave->SavedAtUtc = FDateTime::UtcNow();
 
-	const bool bSuccess = UGameplayStatics::SaveGameToSlot(CurrentSave, Settings->SaveSlotName, Settings->SaveUserIndex);
+	const bool bSuccess = UGameplayStatics::SaveGameToSlot(CurrentSave, SlotName, Settings->SaveUserIndex);
 	TimeSinceLastSave = 0.f;
 
-	UE_LOG(LogSFSave, Log, TEXT("Sauvegarde '%s' : %s"), *Settings->SaveSlotName, bSuccess ? TEXT("réussie") : TEXT("ÉCHEC"));
+	UE_LOG(LogSFSave, Log, TEXT("Sauvegarde '%s' : %s"), *SlotName, bSuccess ? TEXT("réussie") : TEXT("ÉCHEC"));
 	OnSaveCompleted.Broadcast(CurrentSave, bSuccess);
 	return bSuccess;
 }
@@ -122,16 +129,16 @@ bool USFSaveSubsystem::LoadGame()
 
 bool USFSaveSubsystem::HasSaveGame() const
 {
-	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
-	return UGameplayStatics::DoesSaveGameExist(Settings->SaveSlotName, Settings->SaveUserIndex);
+	return UGameplayStatics::DoesSaveGameExist(GetSlotName(ActiveSlotIndex), GetDefault<USFCoreSettings>()->SaveUserIndex);
 }
 
 bool USFSaveSubsystem::DeleteSaveGame()
 {
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
+	const FString SlotName = GetSlotName(ActiveSlotIndex);
 	if (HasSaveGame())
 	{
-		UGameplayStatics::DeleteGameInSlot(Settings->SaveSlotName, Settings->SaveUserIndex);
+		UGameplayStatics::DeleteGameInSlot(SlotName, Settings->SaveUserIndex);
 	}
 	const bool bNoFileLeft = !HasSaveGame();
 
@@ -151,7 +158,7 @@ bool USFSaveSubsystem::DeleteSaveGame()
 		}
 	}
 
-	UE_LOG(LogSFSave, Log, TEXT("Nouvelle partie : sauvegarde '%s' %s, état remis à zéro."), *Settings->SaveSlotName, bNoFileLeft ? TEXT("supprimée") : TEXT("NON supprimée"));
+	UE_LOG(LogSFSave, Log, TEXT("Nouvelle partie : sauvegarde '%s' %s, état remis à zéro."), *SlotName, bNoFileLeft ? TEXT("supprimée") : TEXT("NON supprimée"));
 	return bNoFileLeft;
 }
 
@@ -198,12 +205,13 @@ float USFSaveSubsystem::GetTimeUntilAutoSave() const
 bool USFSaveSubsystem::ReadSaveFromDisk()
 {
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
+	const FString SlotName = GetSlotName(ActiveSlotIndex);
 	bWriteBlocked = false;
 
 	USFSaveGame* Loaded = nullptr;
-	if (UGameplayStatics::DoesSaveGameExist(Settings->SaveSlotName, Settings->SaveUserIndex))
+	if (UGameplayStatics::DoesSaveGameExist(SlotName, Settings->SaveUserIndex))
 	{
-		Loaded = Cast<USFSaveGame>(UGameplayStatics::LoadGameFromSlot(Settings->SaveSlotName, Settings->SaveUserIndex));
+		Loaded = Cast<USFSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, Settings->SaveUserIndex));
 		if (!Loaded)
 		{
 			BackupUnreadableSave(TEXT("fichier illisible"));
@@ -218,7 +226,7 @@ bool USFSaveSubsystem::ReadSaveFromDisk()
 		{
 			// Point d'entrée des futures migrations de format.
 			UE_LOG(LogSFSave, Log, TEXT("Sauvegarde '%s' en version %d, format actuel %d : aucune migration nécessaire pour l'instant."),
-				*Settings->SaveSlotName, Loaded->SaveVersion, USFSaveGame::CurrentSaveVersion);
+				*SlotName, Loaded->SaveVersion, USFSaveGame::CurrentSaveVersion);
 		}
 	}
 
@@ -229,22 +237,23 @@ bool USFSaveSubsystem::ReadSaveFromDisk()
 bool USFSaveSubsystem::BackupUnreadableSave(const TCHAR* Reason)
 {
 	const USFCoreSettings* Settings = GetDefault<USFCoreSettings>();
-	const FString BackupSlot = FString::Printf(TEXT("%s_Illisible_%s"), *Settings->SaveSlotName, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
+	const FString SlotName = GetSlotName(ActiveSlotIndex);
+	const FString BackupSlot = FString::Printf(TEXT("%s_Illisible_%s"), *SlotName, *FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")));
 
 	TArray<uint8> RawData;
-	const bool bCopied = UGameplayStatics::LoadDataFromSlot(RawData, Settings->SaveSlotName, Settings->SaveUserIndex)
+	const bool bCopied = UGameplayStatics::LoadDataFromSlot(RawData, SlotName, Settings->SaveUserIndex)
 		&& UGameplayStatics::SaveDataToSlot(RawData, BackupSlot, Settings->SaveUserIndex);
 
 	if (bCopied)
 	{
 		UE_LOG(LogSFSave, Warning, TEXT("Sauvegarde '%s' non chargée (%s) : copie de secours '%s', la partie repart de zéro."),
-			*Settings->SaveSlotName, Reason, *BackupSlot);
+			*SlotName, Reason, *BackupSlot);
 	}
 	else
 	{
 		bWriteBlocked = true;
 		UE_LOG(LogSFSave, Error, TEXT("Sauvegarde '%s' non chargée (%s) et copie de secours impossible : écriture bloquée pour la session."),
-			*Settings->SaveSlotName, Reason);
+			*SlotName, Reason);
 	}
 	return bCopied;
 }
@@ -387,7 +396,7 @@ void USFSaveSubsystem::HandleWorldBeginTearDown(UWorld* World)
 
 bool USFSaveSubsystem::TickAutoSave(float DeltaTime)
 {
-	if (!bAutoSaveEnabled || bPendingInitialApply || bWriteBlocked)
+	if (!bSlotOpen || bPendingInitialApply)
 	{
 		return true;
 	}
@@ -399,10 +408,118 @@ bool USFSaveSubsystem::TickAutoSave(float DeltaTime)
 		return true;
 	}
 
+	CurrentSave->PlayTimeSeconds += DeltaTime;
+	if (!bAutoSaveEnabled || bWriteBlocked)
+	{
+		return true;
+	}
+
 	TimeSinceLastSave += DeltaTime;
 	if (TimeSinceLastSave >= GetDefault<USFCoreSettings>()->AutoSaveIntervalSeconds)
 	{
 		SaveGame();
 	}
 	return true;
+}
+
+int32 USFSaveSubsystem::GetSlotCount() const
+{
+	return FMath::Max(1, GetDefault<USFCoreSettings>()->SaveSlotCount);
+}
+
+FString USFSaveSubsystem::GetSlotName(int32 SlotIndex) const
+{
+	const FString& BaseName = GetDefault<USFCoreSettings>()->SaveSlotName;
+	return SlotIndex <= 0 ? BaseName : FString::Printf(TEXT("%s_%d"), *BaseName, SlotIndex + 1);
+}
+
+FSFSaveSlotInfo USFSaveSubsystem::GetSlotInfo(int32 SlotIndex) const
+{
+	FSFSaveSlotInfo Info;
+	Info.SlotIndex = SlotIndex;
+	if (SlotIndex < 0 || SlotIndex >= GetSlotCount())
+	{
+		return Info;
+	}
+
+	const int32 UserIndex = GetDefault<USFCoreSettings>()->SaveUserIndex;
+	const FString SlotName = GetSlotName(SlotIndex);
+	Info.bExists = UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex);
+	if (!Info.bExists)
+	{
+		return Info;
+	}
+
+	const USFSaveGame* Save = Cast<USFSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, UserIndex));
+	if (Save && Save->SaveVersion <= USFSaveGame::CurrentSaveVersion)
+	{
+		Info.bReadable = true;
+		Info.Money = Save->Money;
+		Info.TotalMoneyEarned = Save->TotalMoneyEarned;
+		Info.PlayTimeSeconds = Save->PlayTimeSeconds;
+		Info.SavedAtUtc = Save->SavedAtUtc;
+	}
+	return Info;
+}
+
+bool USFSaveSubsystem::HasAnySaveGame() const
+{
+	const int32 UserIndex = GetDefault<USFCoreSettings>()->SaveUserIndex;
+	for (int32 Index = 0; Index < GetSlotCount(); ++Index)
+	{
+		if (UGameplayStatics::DoesSaveGameExist(GetSlotName(Index), UserIndex))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+bool USFSaveSubsystem::OpenSlot(int32 SlotIndex)
+{
+	if (SlotIndex < 0 || SlotIndex >= GetSlotCount())
+	{
+		UE_LOG(LogSFSave, Warning, TEXT("OpenSlot : emplacement %d inexistant."), SlotIndex);
+		return false;
+	}
+
+	ActiveSlotIndex = SlotIndex;
+	bSlotOpen = true;
+	TimeSinceLastSave = 0.f;
+	LoadGame();
+	return true;
+}
+
+bool USFSaveSubsystem::StartNewGame()
+{
+	const int32 UserIndex = GetDefault<USFCoreSettings>()->SaveUserIndex;
+	for (int32 Index = 0; Index < GetSlotCount(); ++Index)
+	{
+		if (!UGameplayStatics::DoesSaveGameExist(GetSlotName(Index), UserIndex))
+		{
+			return OpenSlot(Index);
+		}
+	}
+	return false;
+}
+
+bool USFSaveSubsystem::DeleteSlot(int32 SlotIndex)
+{
+	if (SlotIndex < 0 || SlotIndex >= GetSlotCount())
+	{
+		return false;
+	}
+	if (SlotIndex == ActiveSlotIndex)
+	{
+		// L'emplacement actif doit aussi oublier la partie gardée en mémoire.
+		return DeleteSaveGame();
+	}
+
+	const int32 UserIndex = GetDefault<USFCoreSettings>()->SaveUserIndex;
+	const FString SlotName = GetSlotName(SlotIndex);
+	if (UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex))
+	{
+		UGameplayStatics::DeleteGameInSlot(SlotName, UserIndex);
+	}
+	return !UGameplayStatics::DoesSaveGameExist(SlotName, UserIndex);
 }
