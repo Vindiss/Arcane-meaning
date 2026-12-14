@@ -1,95 +1,59 @@
-# Revue : agent/06-construction/construction-pierre-vent
+# Revue : agent/06-construction/construction-pierre-vent (passe 2)
 
-**Verdict : À corriger**
+**Verdict : Fusionnable**
 
-Trois corrections sont attendues, toutes courtes. Le périmètre, les contrats et le découplage sont respectés.
+Les trois corrections de la passe 1 sont faites. Aucune nouvelle correction n'est demandée. Restent des points à essayer
+en jeu et des tests qui n'ont jamais été exécutés.
 
 Les chemins ci-dessous sont relatifs à `Source/Spellforge/`.
+
+## Suivi de la passe 1
+
+| Point | État | Constat |
+| --- | --- | --- |
+| C1. Replacement avec pivot décentré | Corrigé | `Private/Building/SFBuildComponent.cpp`, lignes 485 à 492 : la trace vise le centre de l'encombrement et le pivot est placé par `SFBuildMath::PivotAgainstSurface` (`Private/Building/SFBuildMath.cpp`, lignes 23 à 27), aussi utilisée ligne 248 pour le mode libre. Deux tests ajoutés (`Private/Building/Tests/SFBuildingTests.cpp`, lignes 42 à 49) ; leurs valeurs attendues sont justes à la relecture. |
+| C2. Pas de 90° en dur | Corrigé | `GridViewAlignmentStep` (`Public/Building/SFBuildComponent.h`, lignes 142 à 145), utilisée ligne 299 du `.cpp` et listée dans les TODO-DESIGN du rapport. |
+| C3. Paramètre mal nommé | Corrigé | `Public/Machines/SFWindStone.h`, ligne 62. |
+| R1. Relâchement forcé | Documenté | Ajouté aux « Limites connues » et aux « Demandes » (sf-01 / sf-02). |
+| R2. Stabilisation | Documenté | Points 12 et 13 de « Comment tester en jeu ». |
+| R3. Grille du monde | Documenté | « Limites connues ». |
+| R4. Couverture des tests | Partiel | Calcul du contact testé ; le reste est listé dans « Limites connues ». |
+| R5. Contexte d'entrée | Corrigé | `Private/Building/SFBuildComponent.cpp`, lignes 63 à 66 et 93. |
 
 ## Vérifications
 
 | Point | Résultat |
 | --- | --- |
-| Périmètre | Conforme : 14 fichiers ajoutés, dans `Building/`, `Machines/` (avec leurs tests) et le rapport de l'agent. Aucun `.uasset`, `.umap` ou fichier de configuration. |
-| Commentaires en français | Conformes, sauf C3. |
+| Périmètre | Conforme : uniquement des ajouts, dans `Building/`, `Machines/` (avec leurs tests), le rapport de l'agent et la revue QA. Aucun `.uasset`, `.umap`, configuration ou fichier de `Core/`. |
+| Commentaires en français | Conformes. |
 | Préfixes SF | Conformes. |
-| Valeurs de design en dur | Un écart (C2). |
+| Valeurs de design en dur | Aucun écart relevé. |
 | Découplage | Conforme : aucun include ni `Cast<>` vers la classe d'un autre agent. |
-| Contrats | Utilisés sans modification (`ISFGrabbable`, `USFProgressionSubsystem`, `SFCollision`, tags). |
+| Contrats | Utilisés sans modification. |
 | Compilation | Réussie, lancée par la boucle. Non relancée dans cette revue. |
-| Tests | 3 tests présents, **jamais exécutés** (ni par l'agent, ni dans cette revue). Couverture partielle (R4). |
-| Rapport de l'agent | Présent, avec « À faire dans l'éditeur ». |
+| Tests | 3 tests présents et pertinents, **jamais exécutés** (ni par l'agent, ni dans cette revue). |
+| Rapport de l'agent | Présent, à jour, avec « À faire dans l'éditeur ». |
 
-Revue faite par lecture du code : rien n'a été essayé en jeu. Le PDF du GDD n'a pas pu être ouvert sur ce poste, donc
-la conformité aux règles de jeu citées (§11, §12) n'a pas été revérifiée à la source.
+Revue faite par lecture du code : rien n'a été essayé en jeu. La conformité aux règles de jeu du GDD (§11, §12) n'a pas
+été vérifiée à la source.
 
 ## Corrections attendues
 
-### C1. `MoveToSafeDrop` confond le pivot et le centre de l'encombrement
-`Private/Building/SFBuildComponent.cpp`, lignes 478 à 487.
-
-- La ligne 485 calcule `Support`, un demi-encombrement mesuré depuis le **centre de la boîte**.
-- La ligne 487 l'applique au **pivot** de l'acteur (`SetActorLocation`), et la ligne 478 trace aussi vers le pivot.
-- `BoxCenter`, lu ligne 484, n'est jamais utilisé. Les lignes 246 et 331 le compensent correctement.
-
-Avec un mesh dont le pivot n'est pas au centre (à la base, par exemple), ce que peut être `SM_Magic_Fan` (non vérifié),
-l'objet replacé après un lancer ou un lâcher sur aperçu refusé peut se retrouver enfoncé dans le mur ou le sol, ou
-décalé. Le cube et les plaques, centrés, ne montrent pas le défaut.
-
-Attendu : tracer vers `Location + Rotation.RotateVector(BoxCenter)`, puis placer le pivot à
-`ImpactPoint + ImpactNormal * Support - Rotation.RotateVector(BoxCenter)`.
-
-### C2. Pas d'alignement de 90° codé en dur
-`Private/Building/SFBuildComponent.cpp`, ligne 296.
-
-`SFBuildMath::SnapAngle(..., 90.f)` fixe le pas d'alignement du lacet de la vue sur la grille. C'est un réglage de jeu,
-distinct de `GridRotationStep` (30°), et il n'est pas modifiable.
-
-Attendu : une `UPROPERTY` commentée, avec `Category`, à côté de `GridRotationStep`
-(`Public/Building/SFBuildComponent.h`, ligne 139).
-
-### C3. Nom de paramètre faux dans le commentaire
-`Public/Machines/SFWindStone.h`, ligne 62.
-
-Le commentaire documente `@param HalfAngle`, mais le paramètre de `IsInCone` (ligne 65) s'appelle `ConeHalfAngle`.
-
-Attendu : `@param ConeHalfAngle`.
+Aucune.
 
 ## Remarques non bloquantes
 
-### R1. Un relâchement forcé pose l'objet
-`Private/Building/SFBuildComponent.cpp`, ligne 178.
+### R6. Replacement près d'une surface que le centre ne traverse pas
+`Private/Building/SFBuildComponent.cpp`, lignes 485 à 493.
 
-La pose est déduite d'une vitesse nulle. Or le composant de saisie relâche aussi à vitesse nulle sans action du joueur
-(`Private/Player/SFGrabComponent.cpp`, lignes 208 à 211 et 223 à 226 : objet devenu non physique, ou resté trop loin).
-Si l'aperçu est valide à ce moment, l'objet est téléporté dessus. Le cas paraît rare, l'objet masqué n'ayant plus de
-collision. Le contrat ne permet pas de distinguer les deux cas : à ajouter aux « Demandes » (sf-01 / sf-02).
+`MoveToSafeDrop` ne déplace l'objet que si la trace vers son centre rencontre une surface. Si le centre reste du bon
+côté mais à moins d'un demi-encombrement d'un mur ou du sol, l'objet, masqué et sans collision jusque-là, retrouve ses
+collisions en partie enfoncé. La physique devrait l'en faire sortir, mais ce n'est pas vérifié, en particulier avec une
+plaque 3×3 ou contre une surface mince. À essayer en jeu : regarder vers le sol, puis vers un mur proche, et lancer ou
+lâcher sur un aperçu refusé.
 
-### R2. Pose avec la stabilisation : à essayer en jeu
-`Private/Building/SFBuildComponent.cpp`, ligne 187, et `Private/Building/SFBuildable.cpp`, lignes 96 à 106 et 157 à 163.
+### R7. À faire avant ou juste après la fusion
+- Exécuter `Spellforge.Building` et `Spellforge.Machines` dans Session Frontend.
+- Dérouler « Comment tester en jeu » du rapport de l'agent, points 12 à 14 compris.
 
-`PlaceAt` ne fige pas : seul un contact physique le fait. Un objet posé à fleur sur le **côté** d'un autre, sans appui
-dessous, peut tomber avant ou sans événement de contact, et se figer plus bas que l'aperçu. À ajouter aux points de
-« Comment tester en jeu ». Vérifier aussi le contact avec la cabine d'ascenseur : un objet figé ne simule plus et
-pourrait rester en l'air quand elle part.
-
-### R3. Grille du monde contre un mur non constructible
-`Private/Building/SFBuildComponent.cpp`, ligne 319.
-
-La hauteur est calée sur les multiples de `GridCellSize` à partir de Z = 0. Si le sol n'est pas à un multiple, l'objet
-visé près du sol sur un mur chevauche le sol (refus) ou flotte.
-
-### R4. Couverture des tests
-`Private/Building/Tests/SFBuildingTests.cpp` et `Private/Machines/Tests/SFMachinesTests.cpp`.
-
-Seuls les calculs purs, l'encombrement d'une plaque et le cycle figer / saisir / lâcher sont couverts. Rien ne teste
-`NotifyReleased` (pose, lancer, refus), `ComputeGridPlacement`, la stabilisation au contact ou à l'achat, ni l'arrêt du
-vent par un obstacle (`IsReachedByWind`). Un test du replacement avec un pivot décentré accompagnerait utilement C1.
-
-### R5. Contexte d'entrée jamais retiré
-`Private/Building/SFBuildComponent.cpp`, lignes 60 à 64 et 85 à 88.
-
-`EndPlay` ne retire pas `IMC_SF_Build` du sous-système Enhanced Input. Si le pion est recréé, les contextes
-s'accumulent. Un `RemoveMappingContext` dans `EndPlay` suffit.
-
-VERDICT: A_CORRIGER
+VERDICT: FUSIONNABLE
