@@ -53,6 +53,7 @@ public:
 	ESFPurchaseResult TryPurchase(ASFShopItem* Item);
 
 	/** Durée (s) d'affichage d'un message avant le retour au texte normal. */
+	// TODO-DESIGN : valeur provisoire
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SpellForge|Shop", meta = (ClampMin = "0"))
 	float MessageDuration = 3.f;
 

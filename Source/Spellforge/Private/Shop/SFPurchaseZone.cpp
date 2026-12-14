@@ -2,6 +2,7 @@
 
 #include "Shop/SFPurchaseZone.h"
 #include "Components/ArrowComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/SFEconomySubsystem.h"
 #include "Core/SFProgressionSubsystem.h"

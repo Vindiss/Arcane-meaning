@@ -39,11 +39,10 @@ Règles :
 Je ne l'ai pas modifié (asset existant). **Ne pas réimporter `docs/balancing/DT_ShopItems.csv`** : il n'a pas les
 colonnes d'amélioration et effacerait la saisie.
 
-1. `Upgrade.Floor.2` : `Price` = **2500**.
-2. `Machine.Drill` : `ItemClass` = `BP_SFDrill`, `PricePerPurchaseMultiplier` = **2.0**.
-3. `Machine.Plate.1x1` : `ItemClass` = `BP_Plate1x1`.
-4. `WindStone`, `Campfire`, `Plate.2x2`, `Plate.3x3` : laisser vides (classes sf-06). `Debt` : ne rien faire.
-5. Remplir les améliorations :
+1. `Machine.Drill` : `ItemClass` = `BP_SFDrill`, `PricePerPurchaseMultiplier` = **2.0**.
+2. `Machine.Plate.1x1` : `ItemClass` = `BP_Plate1x1`.
+3. `WindStone`, `Campfire`, `Plate.2x2`, `Plate.3x3` : laisser vides (classes sf-06). `Debt` : ne rien faire.
+4. Remplir les améliorations :
 
 | Ligne(s) | `GrantedUpgradeTag` | `GrantedUpgradeLevel` |
 | --- | --- | --- |
@@ -79,7 +78,9 @@ Mettre **`UnlockTag` = `Upgrade.Floor.2`** sur son `SFElevatorStop`. Sans ce tag
 
 ## Comment tester
 
-Automatisation : Session Frontend > Automation > `Spellforge.Shop` (`Delivery`, `Purchase`).
+Automatisation : Session Frontend > Automation > `Spellforge.Shop` (`Delivery`, `Purchase`, `Scroll`,
+`Repeatable`, `PreviousLevel`, `UnavailableRow`). Le paramètre `bFirstTime` du parchemin n'est pas vérifié par les tests
+(il n'est visible que du Blueprint).
 
 En jeu, après les étapes ci-dessus (pour repartir de zéro, supprimer `Saved/SaveGames/SpellForge_Save.sav`) :
 1. Présentoir `Upgrade.Pickaxe.Damage.1` : il affiche « Livrer Charbon : 0/8 ».
@@ -87,22 +88,24 @@ En jeu, après les étapes ci-dessus (pour repartir de zéro, supprimer `Saved/S
 3. Reprendre et reposer une géode : le compteur ne bouge pas.
 4. À 8, un article apparaît. Le poser dans la zone d'achat sans 36 pièces : message rouge, rien n'est débité.
 5. Vendre par l'ascenseur, reprendre l'article et le reposer : « Acheté », l'argent baisse, la pioche frappe plus fort.
-6. Étage 2 : même parcours (30 charbons de pureté ≥ 5, puis 2 500 pièces). Pour aller vite, baisser temporairement
+6. Étage 2 : même parcours (30 charbons de pureté ≥ 5, puis 1 125 pièces). Pour aller vite, baisser temporairement
    la quantité et le prix dans la table, puis les remettre.
 7. Quitter et relancer : compteurs, achats et améliorations sont conservés.
 
 ## Demandes
 
-- **sf-06** : sauvegarder les machines achetées (sinon elles disparaissent au rechargement, alors que l'achat reste compté) ;
+- **sf-03** : sauvegarder la foreuse achetée. `SFDrill` n'est ni `ISFSaveable` ni `ISFGrabbable` : elle disparaît au
+  rechargement, alors que l'achat reste compté, et ne peut pas être portée.
+- **sf-06** : sauvegarder ses machines achetées (même conséquence) ;
   fournir les classes de WindStone, Campfire, Plate 2x2 et 3x3.
-- **sf-06 / sf-03** : les machines achetées doivent être déplaçables. `SFDrill` n'implémente pas `ISFGrabbable` en C++,
-  et `BP_Plate1x1` utilise l'ancienne interface `BPI_Grab`, que `SFCharacter` n'appelle pas. Ils apparaîtront au point de
-  livraison mais ne pourront probablement pas être portés.
+- **sf-06** : les machines achetées doivent être déplaçables. `BP_Plate1x1` utilise l'ancienne interface `BPI_Grab`, que
+  `SFCharacter` n'appelle pas : elle apparaîtra au point de livraison mais ne pourra probablement pas être portée.
 - **sf-03** : si les géodes deviennent persistantes, sauvegarder aussi le tag d'acteur `SF.Delivered`.
-- **sf-10** : reporter les tags, le prix 2 500 et le multiplicateur 2.0 dans `DT_ShopItems.csv`.
+- **sf-10** : reporter les tags et le multiplicateur 2.0 dans `DT_ShopItems.csv`.
 
 ## TODO-DESIGN
 
 - `ASFShopDisplay::MaxItemDistance` : 3 000 cm.
+- `ASFPurchaseZone::MessageDuration` : 3 s.
 - `Machine.Drill` : `PricePerPurchaseMultiplier` 2.0.
 - Prix et objectifs de `DT_ShopItems`.
