@@ -1,4 +1,5 @@
 #include "SFPauseMenuWidget.h"
+#include "SFOptionsWidget.h"
 #include "SFMineralBase.h"
 #include "Components/Button.h"
 #include "EngineUtils.h"
@@ -19,6 +20,10 @@ void USFPauseMenuWidget::NativeConstruct()
 	{
 		Button->OnClicked.AddUniqueDynamic(this, &USFPauseMenuWidget::OnMenuClicked);
 	}
+	if (UButton* Button = Cast<UButton>(GetWidgetFromName(TEXT("Options_B"))))
+	{
+		Button->OnClicked.AddUniqueDynamic(this, &USFPauseMenuWidget::OnOptionsClicked);
+	}
 	if (UButton* Button = Cast<UButton>(GetWidgetFromName(TEXT("Quit_B"))))
 	{
 		Button->OnClicked.AddUniqueDynamic(this, &USFPauseMenuWidget::OnQuitClicked);
@@ -37,6 +42,12 @@ void USFPauseMenuWidget::NativeConstruct()
 void USFPauseMenuWidget::OnMenuClicked()
 {
 	UGameplayStatics::OpenLevel(this, MenuLevel);
+}
+
+/** Event : ouvre l'écran Options. */
+void USFPauseMenuWidget::OnOptionsClicked()
+{
+	USFOptionsWidget::Open(GetOwningPlayer(), OptionsWidgetClass);
 }
 
 /** Event : quitte le jeu. */

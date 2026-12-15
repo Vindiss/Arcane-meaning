@@ -3,7 +3,10 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Templates/SubclassOf.h"
 #include "SFPauseMenuWidget.generated.h"
+
+class USFOptionsWidget;
 
 UCLASS()
 class SPELLFORGE_API USFPauseMenuWidget : public UUserWidget
@@ -15,6 +18,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Menu")
 	FName MenuLevel = TEXT("LVL_Menu");
 
+	/** Écran Options à ouvrir (l'écran natif si vide). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Menu")
+	TSubclassOf<USFOptionsWidget> OptionsWidgetClass;
+
 protected:
 	/** Event : affiche la souris et branche les boutons. */
 	virtual void NativeConstruct() override;
@@ -23,6 +30,10 @@ private:
 	/** Event : retourne au menu principal. */
 	UFUNCTION()
 	void OnMenuClicked();
+
+	/** Event : ouvre l'écran Options. */
+	UFUNCTION()
+	void OnOptionsClicked();
 
 	/** Event : quitte le jeu. */
 	UFUNCTION()
