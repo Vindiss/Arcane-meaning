@@ -22,6 +22,7 @@ void ASFMagicFan::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateRunAudio();
+	UpdateWindEffects();
 
 	const UArrowComponent* Arrow = SFFindComponent<UArrowComponent>(this, TEXT("Arrow"));
 	if (!bIsActive || !Arrow)
@@ -48,6 +49,23 @@ void ASFMagicFan::UseToolPrimary()
 {
 	bIsActive = !bIsActive;
 	UKismetSystemLibrary::PrintString(this, bIsActive ? TEXT("Ventilo ON") : TEXT("Ventilo OFF"));
+}
+
+/** Allume ou coupe l'effet de vent (composant « WindVFX ») selon l'état du ventilateur. */
+void ASFMagicFan::UpdateWindEffects()
+{
+	UActorComponent* Wind = SFFindComponent<UActorComponent>(this, TEXT("WindVFX"));
+	if (Wind && bIsActive != Wind->IsActive())
+	{
+		if (bIsActive)
+		{
+			Wind->Activate(true);
+		}
+		else
+		{
+			Wind->Deactivate();
+		}
+	}
 }
 
 /** Joue les sons quand l'état change. */

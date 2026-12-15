@@ -53,6 +53,9 @@ private:
 	/** Joue les sons quand l'état change. */
 	void UpdateRunAudio();
 
+	/** Allume ou coupe l'effet de vent (composant « WindVFX ») selon l'état du ventilateur. */
+	void UpdateWindEffects();
+
 	/** Boucle sonore en cours. */
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> RunAudio;
