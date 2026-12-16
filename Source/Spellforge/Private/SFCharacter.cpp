@@ -400,6 +400,10 @@ void ASFCharacter::GrabObject()
 	{
 		return;
 	}
+	if (!Cast<ASFItemBase>(Target)->bGrabable)
+	{
+		return;
+	}
 	Component->SetUseCCD(true);
 	HandleComp->GrabComponentAtLocationWithRotation(Component, NAME_None, Component->GetComponentLocation(),
 		Component->GetComponentRotation());

@@ -33,6 +33,14 @@ public:
 	/** Vrai si l'objet peut être équipé en main. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
 	bool bEquippable = false;
+	
+	/** Vrai quand la construction est attrapable. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Build")
+	bool bGrabable = true;
+
+	/** Vrai quand la construction touche un sol constructible. */
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Build")
+	bool bIsTouchingGround = false;
 
 	/** Décalage de position quand l'objet est équipé. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Item")
