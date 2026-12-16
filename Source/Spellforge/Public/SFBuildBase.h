@@ -4,11 +4,9 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "SFItemBase.h"
-#include "Engine/HitResult.h"
 #include "SFBuildBase.generated.h"
 
-class AActor;
-class UPrimitiveComponent;
+class UBoxComponent;
 class USoundBase;
 
 UCLASS()
@@ -25,7 +23,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Build")
 	FGameplayTagContainer ObjectState;
 
-	/** Vrai quand la construction touche un sol constructible. */
+	/** Vrai quand la zone GroundCheck touche un static mesh qui n'est pas un objet. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Build")
 	bool bIsTouchingGround = false;
 
@@ -47,17 +45,14 @@ public:
 	void UnFreeze();
 
 protected:
-	/** Event : branche la détection de contact avec le sol. */
+	/** Event : retrouve la zone de détection du sol. */
 	virtual void BeginPlay() override;
 
 private:
-	/** Event : la zone « Box » entre en contact avec un sol. */
-	UFUNCTION()
-	void OnGroundBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
-		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	/** Vrai si la zone touche un static mesh qui n'appartient pas à un objet. */
+	bool DetectGround() const;
 
-	/** Event : la zone « Box » quitte un sol. */
-	UFUNCTION()
-	void OnGroundEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
-		int32 OtherBodyIndex);
+	/** Zone de détection du sol, posée dans le Blueprint. */
+	UPROPERTY(Transient)
+	TObjectPtr<UBoxComponent> GroundCheck;
 };

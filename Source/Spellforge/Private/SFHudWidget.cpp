@@ -84,13 +84,13 @@ void USFHudWidget::UpdateKeyHints()
 	{
 		Hint = Item->IsA<ASFSpatialBag>() ? TEXT("[LMB] Release item    [RMB] Store item")
 			: (Item->IsA<ASFPickaxe>() ? TEXT("[LMB] Mine") : TEXT("[LMB] Use"));
-		Hint += TEXT("    [E] Drop    [Hold E] Throw");
+		Hint += TEXT("    [A] Drop    [Hold A] Throw");
 	}
 	else if (Player->IsGrabbing())
 	{
 		Hint = Item->bEquippable
-			? TEXT("[RMB] Hold to rotate    [Wheel] Distance    [LMB] Freeze    [E] Equip    [Hold E] Throw")
-			: TEXT("[RMB] Hold to rotate    [Wheel] Distance    [LMB] Freeze    [E] Drop    [Hold E] Throw");
+			? TEXT("[RMB] Hold to rotate    [Wheel] Distance    [LMB] Freeze    [E] Equip    [A] Drop    [Hold A] Throw")
+			: TEXT("[RMB] Hold to rotate    [Wheel] Distance    [LMB] Freeze    [A] Drop    [Hold A] Throw");
 	}
 	else
 	{

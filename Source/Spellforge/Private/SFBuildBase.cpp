@@ -1,20 +1,22 @@
 #include "SFBuildBase.h"
 #include "SFComponentUtils.h"
-#include "SFFloor.h"
-#include "Components/ShapeComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Sound/SoundBase.h"
 
-/** Event : branche la détection de contact avec le sol. */
+/** Event : retrouve la zone de détection du sol posée dans le Blueprint. */
 void ASFBuildBase::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UShapeComponent* Box = SFFindComponent<UShapeComponent>(this, TEXT("Box")))
+	GroundCheck = SFFindComponent<UBoxComponent>(this, TEXT("GroundCheck"));
+	if (!GroundCheck)
 	{
-		Box->OnComponentBeginOverlap.AddUniqueDynamic(this, &ASFBuildBase::OnGroundBeginOverlap);
-		Box->OnComponentEndOverlap.AddUniqueDynamic(this, &ASFBuildBase::OnGroundEndOverlap);
+		// Les constructions enfants la portent encore sous son ancien nom.
+		GroundCheck = SFFindComponent<UBoxComponent>(this, TEXT("Box"));
 	}
 }
 
@@ -22,15 +24,43 @@ void ASFBuildBase::BeginPlay()
 void ASFBuildBase::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	bIsTouchingGround = DetectGround();
 	if (UStaticMeshComponent* Mesh = GetItemMeshComponent())
 	{
 		Mesh->SetCustomDepthStencilValue(bIsTouchingGround ? 2 : 1);
 	}
 }
 
+/** Vrai si la zone touche un static mesh qui n'appartient pas à un objet. */
+bool ASFBuildBase::DetectGround() const
+{
+	if (!GroundCheck)
+	{
+		return false;
+	}
+	// Requête directe : les meshes du décor n'émettent pas d'événements de chevauchement.
+	// Marge : un objet posé peut rester une fraction d'unité au-dessus du sol.
+	constexpr float Tolerance = 2.f;
+	TArray<FOverlapResult> Overlaps;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(SFGroundCheck), false, this);
+	GetWorld()->OverlapMultiByObjectType(Overlaps, GroundCheck->GetComponentLocation(), GroundCheck->GetComponentQuat(),
+		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects),
+		FCollisionShape::MakeBox(GroundCheck->GetScaledBoxExtent() + FVector(Tolerance)), Params);
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		const UStaticMeshComponent* Other = Cast<UStaticMeshComponent>(Overlap.GetComponent());
+		if (Other && !Cast<ASFItemBase>(Other->GetOwner()))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 /** Event : fige ou défige la construction si elle touche le sol. */
 void ASFBuildBase::ToggleFreeze()
 {
+	bIsTouchingGround = DetectGround();
 	if (bIsTouchingGround)
 	{
 		UnFreeze();
@@ -67,24 +97,4 @@ void ASFBuildBase::ToggleOnOff()
 {
 	bIsActive = !bIsActive;
 	UKismetSystemLibrary::PrintString(this, bIsActive ? TEXT(" ON") : TEXT(" OFF"));
-}
-
-/** Event : la zone « Box » entre en contact avec un sol. */
-void ASFBuildBase::OnGroundBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
-{
-	if (Cast<ASFFloor>(OtherActor))
-	{
-		bIsTouchingGround = true;
-	}
-}
-
-/** Event : la zone « Box » quitte un sol. */
-void ASFBuildBase::OnGroundEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
-{
-	if (Cast<ASFFloor>(OtherActor))
-	{
-		bIsTouchingGround = false;
-	}
 }
