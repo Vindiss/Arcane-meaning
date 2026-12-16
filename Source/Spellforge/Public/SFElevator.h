@@ -15,7 +15,8 @@ class UPrimitiveComponent;
 class USoundBase;
 class UStaticMesh;
 
-class ASFMineralBase;
+class ASFIngotBase;
+class ASFItemBase;
 class USFGameInstance;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSFOnComboChanged, int32, ComboCount);
@@ -125,16 +126,22 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	/** Vend les minerais et redescend. */
+	/** Vend le chargement et redescend. */
 	void ElevatorMechanic();
 
-	/** Ajoute un minerai au combo. */
-	void MineralAdded(ASFMineralBase* Mineral);
+	/** Ajoute un minerai ou un lingot refroidi au combo et relance le minuteur. */
+	void ItemAdded(ASFItemBase* Item);
 
-	/** Retire un minerai du combo. */
-	void MineralRemoved(ASFMineralBase* Mineral);
+	/** Retire un objet du combo. */
+	void ItemRemoved(ASFItemBase* Item);
 
-	/** Event : un minerai entre dans l'ascenseur. */
+	/** Compte les lingots qui ont refroidi dans l'ascenseur. */
+	void CountCooledIngots();
+
+	/** Rend leur physique aux lingots chauds qui ont fait l'aller-retour. */
+	void ReleaseRiders();
+
+	/** Event : un minerai ou un lingot entre dans l'ascenseur. */
 	UFUNCTION()
 	void OnBoxBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
@@ -144,9 +151,15 @@ private:
 	void OnBoxEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex);
 
-	/** Minerais comptés dans le combo. */
+	/** Minerais et lingots comptés dans le combo. */
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<ASFMineralBase>> MineralInElevator;
+	TArray<TObjectPtr<ASFItemBase>> ItemsInElevator;
+
+	/** Lingots posés dans l'ascenseur mais encore chauds. */
+	TArray<TWeakObjectPtr<ASFIngotBase>> HotIngots;
+
+	/** Lingots chauds attachés à l'ascenseur le temps du trajet. */
+	TArray<TWeakObjectPtr<ASFIngotBase>> Riders;
 
 	/** Position de départ. */
 	FVector InitLocation = FVector::ZeroVector;
