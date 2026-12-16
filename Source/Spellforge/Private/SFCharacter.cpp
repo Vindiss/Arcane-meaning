@@ -3,6 +3,8 @@
 #include "SFComponentUtils.h"
 #include "SFItemBase.h"
 #include "SFMagicShop.h"
+#include "SFPortal.h"
+#include "SFPortalBookWidget.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraShakeBase.h"
@@ -210,8 +212,9 @@ void ASFCharacter::OnLeftClickTriggered()
 /** Event : touche d'équipement. */
 void ASFCharacter::OnEquipStarted()
 {
-	// Les appuis avec un objet en main sont gérés au relâchement par ThrowChargeUpdate.
-	if (!IsGrabbing() && !IsEquipped())
+	// E ne fait qu'équiper : poser et lancer se font avec A (ThrowChargeUpdate).
+	const ASFItemBase* Held = Cast<ASFItemBase>(GrabbedActor);
+	if (!IsEquipped() && (!IsGrabbing() || (Held && Held->bEquippable)))
 	{
 		EquipItem();
 	}
@@ -286,13 +289,22 @@ void ASFCharacter::OnPauseKey()
 	}
 }
 
-/** Event : touche E près du parchemin, ouvre la boutique. */
+/** Event : touche E, ouvre la boutique près du parchemin, ou, les mains libres sur un portail, actionne son cadran (sinon ouvre le carnet). */
 void ASFCharacter::OnShopKey()
 {
 	if (bTouchScroll)
 	{
 		OpenShop();
 		bTouchScroll = false;
+		return;
+	}
+	ASFPortal* Portal = Cast<ASFPortal>(CurrentLook);
+	if (Portal && !IsGrabbing() && !IsEquipped() && !bMenuOpen)
+	{
+		if (!Portal->UseDialPart(LookHit.GetComponent()))
+		{
+			USFPortalBookWidget::Open(UGameplayStatics::GetPlayerController(this, 0), Portal);
+		}
 	}
 }
 
@@ -599,7 +611,7 @@ void ASFCharacter::RotateHeld(float DYaw, float DPitch, float DRoll)
 	HeldRelRotation = (Roll * Pitch * Yaw * HeldRelRotation.Quaternion()).Rotator();
 }
 
-/** Gère la charge et le lancer avec la touche E. */
+/** Gère la touche A : appui court pour poser, maintien pour charger un lancer. */
 void ASFCharacter::ThrowChargeUpdate(float DeltaSeconds)
 {
 	const APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
@@ -608,12 +620,13 @@ void ASFCharacter::ThrowChargeUpdate(float DeltaSeconds)
 	{
 		return;
 	}
-	const bool bDown = PlayerController->IsInputKeyDown(EKeys::E);
+	const bool bDown = PlayerController->IsInputKeyDown(EKeys::A);
 
 	// Appui : on ne charge que si un objet était déjà en main à la frame précédente.
 	if (bDown && !bEPrev)
 	{
-		bChargingThrow = bNonIdlePrev;
+		// En construction précise, A annule la sélection (IA_Release) : rien à poser.
+		bChargingThrow = bNonIdlePrev && !bPrecisionMode;
 		EHoldTime = 0.f;
 	}
 
@@ -671,7 +684,7 @@ void ASFCharacter::ThrowChargeUpdate(float DeltaSeconds)
 		}
 		else if (IsGrabbing())
 		{
-			EquipItem();
+			ReleaseObject(false);
 		}
 	}
 
