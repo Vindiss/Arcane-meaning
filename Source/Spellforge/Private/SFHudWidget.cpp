@@ -2,6 +2,7 @@
 #include "SFBuildBase.h"
 #include "SFCharacter.h"
 #include "SFDynamite.h"
+#include "SFElevatorLever.h"
 #include "SFElevator.h"
 #include "SFGameInstance.h"
 #include "SFPickaxe.h"
@@ -90,14 +91,18 @@ void USFHudWidget::UpdateKeyHints()
 	}
 	else if (Player->IsGrabbing())
 	{
-		Hint = Item->bEquippable
-			? TEXT("[RMB] Hold to rotate    [Wheel] Distance    [LMB] Freeze    [E] Equip    [A] Drop    [Hold A] Throw")
-			: TEXT("[RMB] Hold to rotate    [Wheel] Distance    [LMB] Freeze    [A] Drop    [Hold A] Throw");
+		Hint = TEXT("[RMB] Hold to rotate    [Wheel] Distance    ");
+		Hint += Item->bIsTouchingGround ? TEXT("[LMB] Freeze    ") : TEXT("");
+		Hint += Item->bEquippable ? TEXT("[E] Equip    ") : TEXT("");
+		Hint += TEXT("[A] Drop    [Hold A] Throw");
 	}
 	else
 	{
 		Hint = Item->bEquippable ? TEXT("[RMB] Grab    [LMB] Freeze / Unfreeze    [E] Equip")
 			: TEXT("[RMB] Grab    [LMB] Freeze / Unfreeze");
+		Hint = Item->bGrabable ? TEXT("[RMB] Grab    ") : TEXT("");
+		Hint += Item->bEquippable ? TEXT("[LMB] Freeze / Unfreeze    [E] Equip")
+			: TEXT("[LMB] Freeze / Unfreeze");
 	}
 	if (Cast<ASFBuildBase>(Player->CurrentLook.Get()))
 	{
@@ -111,6 +116,10 @@ void USFHudWidget::UpdateKeyHints()
 		}
 		Hint += (Portal && Portal->IsConnected()) ? TEXT("    [F] Hang up    [B] Precision build")
 			: TEXT("    [F] On / Off    [B] Precision build");
+	}
+	if (Cast<ASFElevatorLever>(Player->CurrentLook.Get()))
+	{
+		Hint = TEXT("[F] Call Elevator");
 	}
 	Text->SetText(FText::FromString(Hint));
 	Bar->SetVisibility(ESlateVisibility::HitTestInvisible);

@@ -23,10 +23,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Build")
 	FGameplayTagContainer ObjectState;
 
-	/** Vrai quand la zone GroundCheck touche un static mesh qui n'est pas un objet. */
-	UPROPERTY(Transient, BlueprintReadOnly, Category = "Build")
-	bool bIsTouchingGround = false;
-
 	/** Son joué quand on fige ou défige. */
 	UPROPERTY(EditAnywhere, Category = "Build")
 	TObjectPtr<USoundBase> FreezeSound;
