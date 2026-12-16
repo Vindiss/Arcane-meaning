@@ -4,6 +4,7 @@
 #include "SFElevator.h"
 #include "SFGameInstance.h"
 #include "SFPickaxe.h"
+#include "SFPortal.h"
 #include "SFSpatialBag.h"
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
@@ -98,7 +99,16 @@ void USFHudWidget::UpdateKeyHints()
 	}
 	if (Cast<ASFBuildBase>(Player->CurrentLook.Get()))
 	{
-		Hint += TEXT("    [F] On / Off    [B] Precision build");
+		const ASFPortal* Portal = Cast<ASFPortal>(Player->CurrentLook.Get());
+		const int32 DialPart = Portal ? ASFPortal::GetDialPart(Player->LookHit.GetComponent()) : -1;
+		if (Portal && !Player->IsGrabbing() && !Player->IsEquipped())
+		{
+			Hint += DialPart < 0 ? TEXT("    [E] Known portals")
+				: (DialPart < 4 ? TEXT("    [E] Turn mark")
+					: (Portal->IsConnected() ? TEXT("    [E] Hang up") : TEXT("    [E] Call")));
+		}
+		Hint += (Portal && Portal->IsConnected()) ? TEXT("    [F] Hang up    [B] Precision build")
+			: TEXT("    [F] On / Off    [B] Precision build");
 	}
 	Text->SetText(FText::FromString(Hint));
 	Bar->SetVisibility(ESlateVisibility::HitTestInvisible);

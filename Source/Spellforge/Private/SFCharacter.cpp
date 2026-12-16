@@ -3,6 +3,8 @@
 #include "SFComponentUtils.h"
 #include "SFItemBase.h"
 #include "SFMagicShop.h"
+#include "SFPortal.h"
+#include "SFPortalBookWidget.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraShakeBase.h"
@@ -286,13 +288,22 @@ void ASFCharacter::OnPauseKey()
 	}
 }
 
-/** Event : touche E près du parchemin, ouvre la boutique. */
+/** Event : touche E, ouvre la boutique près du parchemin, ou, les mains libres sur un portail, actionne son cadran (sinon ouvre le carnet). */
 void ASFCharacter::OnShopKey()
 {
 	if (bTouchScroll)
 	{
 		OpenShop();
 		bTouchScroll = false;
+		return;
+	}
+	ASFPortal* Portal = Cast<ASFPortal>(CurrentLook);
+	if (Portal && !IsGrabbing() && !IsEquipped() && !bMenuOpen)
+	{
+		if (!Portal->UseDialPart(LookHit.GetComponent()))
+		{
+			USFPortalBookWidget::Open(UGameplayStatics::GetPlayerController(this, 0), Portal);
+		}
 	}
 }
 
