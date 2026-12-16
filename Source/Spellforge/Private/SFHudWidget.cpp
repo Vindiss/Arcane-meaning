@@ -1,6 +1,7 @@
 #include "SFHudWidget.h"
 #include "SFBuildBase.h"
 #include "SFCharacter.h"
+#include "SFDynamite.h"
 #include "SFElevator.h"
 #include "SFGameInstance.h"
 #include "SFPickaxe.h"
@@ -83,7 +84,8 @@ void USFHudWidget::UpdateKeyHints()
 	if (Player->IsEquipped())
 	{
 		Hint = Item->IsA<ASFSpatialBag>() ? TEXT("[LMB] Release item    [RMB] Store item")
-			: (Item->IsA<ASFPickaxe>() ? TEXT("[LMB] Mine") : TEXT("[LMB] Use"));
+			: (Item->IsA<ASFPickaxe>() ? TEXT("[LMB] Mine")
+				: (Item->IsA<ASFDynamite>() ? TEXT("[RMB] Light fuse") : TEXT("[LMB] Use")));
 		Hint += TEXT("    [A] Drop    [Hold A] Throw");
 	}
 	else if (Player->IsGrabbing())

@@ -1,5 +1,6 @@
 #include "SFSpatialBag.h"
 #include "SFCharacter.h"
+#include "SFDynamite.h"
 #include "SFSpatialRift.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -14,6 +15,12 @@ void ASFSpatialBag::SecondaryUse()
 	ASFCharacter* Player = Cast<ASFCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	ASFItemBase* Item = Player ? Cast<ASFItemBase>(Player->LookHit.GetActor()) : nullptr;
 	if (!Item || Item == this)
+	{
+		return;
+	}
+	// Une dynamite allumée exploserait à l'intérieur du sac.
+	const ASFDynamite* Dynamite = Cast<ASFDynamite>(Item);
+	if (Dynamite && Dynamite->bLit)
 	{
 		return;
 	}

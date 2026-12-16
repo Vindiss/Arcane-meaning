@@ -1,4 +1,5 @@
 #include "SFPickaxe.h"
+#include "SFCaveProps.h"
 #include "SFCharacter.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -68,6 +69,14 @@ void ASFPickaxe::Impact()
 	AActor* Target = Hit.GetActor();
 	if (!IsValid(Target))
 	{
+		return;
+	}
+	// Un champignon casse au premier coup, sans éclats de roche.
+	if (SFIsMushroomProp(Target))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint, 0.6f, 1.6f);
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, RockDust, Hit.ImpactPoint);
+		Target->Destroy();
 		return;
 	}
 	UGameplayStatics::ApplyDamage(Target, Power, nullptr, Player, nullptr);
