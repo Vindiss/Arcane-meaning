@@ -11,6 +11,37 @@ class SPELLFORGE_API ASFElevatorLever : public ASFBuildBase
 	GENERATED_BODY()
 
 public:
+	/** Inclinaison du manche au repos (pitch). */
+	UPROPERTY(EditAnywhere, Category = "Lever")
+	float RestPitch = 32.f;
+
+	/** Inclinaison du manche une fois tiré. */
+	UPROPERTY(EditAnywhere, Category = "Lever")
+	float PulledPitch = -32.f;
+
+	/** Durée pour tirer le levier. */
+	UPROPERTY(EditAnywhere, Category = "Lever", meta = (ClampMin = "0.05"))
+	float PullTime = 0.45f;
+
+	/** Temps passé en butée avant le retour. */
+	UPROPERTY(EditAnywhere, Category = "Lever", meta = (ClampMin = "0.0"))
+	float HoldTime = 0.4f;
+
+	/** Durée du retour lent au repos. */
+	UPROPERTY(EditAnywhere, Category = "Lever", meta = (ClampMin = "0.05"))
+	float ReturnTime = 3.5f;
+
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void ToggleOnOff() override;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	/** Manche animé, composant « LeverHandle » du Blueprint. */
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> LeverArm;
+
+	/** Temps écoulé depuis que le levier a été tiré, négatif au repos. */
+	float PullElapsed = -1.f;
 };

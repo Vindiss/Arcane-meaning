@@ -7,6 +7,7 @@
 #include "SFGameInstance.h"
 #include "SFPickaxe.h"
 #include "SFPortal.h"
+#include "SFBasket.h"
 #include "SFSpatialBag.h"
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
@@ -85,6 +86,7 @@ void USFHudWidget::UpdateKeyHints()
 	if (Player->IsEquipped())
 	{
 		Hint = Item->IsA<ASFSpatialBag>() ? TEXT("[LMB] Release item    [RMB] Store item")
+			: Item->IsA<ASFBasket>() ? TEXT("[LMB] Shrink magic on/off    [RMB] Put in bucket")
 			: (Item->IsA<ASFPickaxe>() ? TEXT("[LMB] Mine")
 				: (Item->IsA<ASFDynamite>() ? TEXT("[RMB] Light fuse") : TEXT("[LMB] Use")));
 		Hint += TEXT("    [A] Drop    [Hold A] Throw");
