@@ -5,6 +5,9 @@
 #include "SFBuildBase.h"
 #include "SFElevatorLever.generated.h"
 
+class USoundAttenuation;
+class USoundBase;
+
 UCLASS()
 class SPELLFORGE_API ASFElevatorLever : public ASFBuildBase
 {
@@ -30,6 +33,13 @@ public:
 	/** Durée du retour lent au repos. */
 	UPROPERTY(EditAnywhere, Category = "Lever", meta = (ClampMin = "0.05"))
 	float ReturnTime = 3.5f;
+
+	/** Son joué quand on tire le levier. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lever|Audio")
+	TObjectPtr<USoundBase> PullSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lever|Audio")
+	TObjectPtr<USoundAttenuation> SoundAttenuation;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void ToggleOnOff() override;
