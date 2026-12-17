@@ -10,6 +10,8 @@ class AActor;
 class UMaterialInterface;
 class UPrimitiveComponent;
 class USceneComponent;
+class USoundAttenuation;
+class USoundBase;
 
 /** Rôle d'un portail pendant une connexion. */
 UENUM(BlueprintType)
@@ -57,6 +59,21 @@ public:
 	/** Vrai dès que ce portail a été appelé avec succès au moins une fois. */
 	UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Portal")
 	bool bHasBeenDialed = false;
+
+	/** Son joué quand on allume le portail. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portal|Audio")
+	TObjectPtr<USoundBase> PowerOnSound;
+
+	/** Son d'une pierre runique qui tourne. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portal|Audio")
+	TObjectPtr<USoundBase> DialSound;
+
+	/** Son joué aux deux portails quand ils se relient. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portal|Audio")
+	TObjectPtr<USoundBase> ConnectSound;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Portal|Audio")
+	TObjectPtr<USoundAttenuation> SoundAttenuation;
 
 	/** Couleur propre à ce portail (tourbillon, lumière, cristaux, marques), tirée au début de la partie. */
 	UPROPERTY(Transient, VisibleInstanceOnly, BlueprintReadOnly, Category = "Portal")

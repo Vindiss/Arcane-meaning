@@ -1,4 +1,5 @@
 #include "SFPortal.h"
+#include "Kismet/GameplayStatics.h"
 #include "SFComponentUtils.h"
 #include "Components/LightComponent.h"
 #include "Components/ShapeComponent.h"
@@ -127,6 +128,11 @@ ESFDialResult ASFPortal::Dial(int32 Number)
 	Target->bHasBeenDialed = true;
 	UpdatePortalEffects();
 	Target->UpdatePortalEffects();
+	for (const ASFPortal* Portal : { this, Target })
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, ConnectSound, Portal->GetActorLocation() + FVector(0.f, 0.f, 125.f),
+			FRotator::ZeroRotator, 0.8f, 1.f, 0.f, SoundAttenuation);
+	}
 	GetWorldTimerManager().SetTimer(ConnectionTimer, this, &ASFPortal::HangUp, ConnectionDuration, false);
 	return ESFDialResult::Connected;
 }
@@ -157,6 +163,11 @@ void ASFPortal::ToggleOnOff()
 		return;
 	}
 	Super::ToggleOnOff();
+	if (bIsActive)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, PowerOnSound, GetActorLocation(), FRotator::ZeroRotator, 0.8f, 1.f,
+			0.f, SoundAttenuation);
+	}
 }
 
 /** Portail où l'on ressort, ou nullptr hors connexion. */
@@ -271,6 +282,8 @@ void ASFPortal::ApplyPortalColor()
 void ASFPortal::SetDialCode(int32 Code)
 {
 	DialCode = Code;
+	UGameplayStatics::PlaySoundAtLocation(this, DialSound, GetActorLocation() + FVector(0.f, 0.f, 100.f),
+		FRotator::ZeroRotator, 0.8f, 1.f, 0.f, SoundAttenuation);
 	DialFailTime = -10.f;
 	for (int32 Index = 0; Index < 4; ++Index)
 	{
@@ -316,6 +329,8 @@ bool ASFPortal::UseDialPart(const UPrimitiveComponent* Part)
 		const int32 Divisor = FMath::RoundToInt(FMath::Pow(10.f, 3.f - Index));
 		const int32 Digit = (DialCode / Divisor) % 10;
 		DialCode += (Digit % 4 + 1 - Digit) * Divisor;
+		UGameplayStatics::PlaySoundAtLocation(this, DialSound, Part->GetComponentLocation(), FRotator::ZeroRotator, 0.8f,
+			1.f, 0.f, SoundAttenuation);
 		DialFailTime = -10.f;
 	}
 	else if (LinkedPortal)

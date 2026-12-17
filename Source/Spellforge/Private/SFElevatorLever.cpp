@@ -4,6 +4,7 @@
 #include "SFElevatorLever.h"
 #include "SFComponentUtils.h"
 #include "Components/SceneComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 
 void ASFElevatorLever::BeginPlay()
@@ -50,5 +51,7 @@ void ASFElevatorLever::ToggleOnOff()
 		return;
 	}
 	PullElapsed = 0.f;
+	UGameplayStatics::PlaySoundAtLocation(this, PullSound, GetActorLocation(), FRotator::ZeroRotator, 0.8f, 1.f, 0.f,
+		SoundAttenuation);
 	UKismetSystemLibrary::PrintString(this, TEXT("Call Elevator!"));
 }
