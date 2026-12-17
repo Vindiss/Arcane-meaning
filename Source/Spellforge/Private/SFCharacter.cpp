@@ -5,6 +5,7 @@
 #include "SFMagicShop.h"
 #include "SFPortal.h"
 #include "SFPortalBookWidget.h"
+#include "SFSettingsSubsystem.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/CameraShakeBase.h"
@@ -62,6 +63,41 @@ void ASFCharacter::BeginPlay()
 		HUD->AddToViewport(0);
 	}
 	GetCharacterMovement()->JumpZVelocity = JumpForce;
+
+	// Réglages du joueur : champ de vision et volumes, puis mises à jour en direct depuis l'écran Options.
+	if (USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this))
+	{
+		Settings->OnSettingsChanged.AddUObject(this, &ASFCharacter::OnSettingsChanged);
+		Settings->ApplyAudio();
+	}
+	OnSettingsChanged();
+}
+
+/** Event : arrête d'écouter les réglages. */
+void ASFCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this))
+	{
+		Settings->OnSettingsChanged.RemoveAll(this);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+/** Event : un réglage a changé, la caméra reprend le champ de vision choisi. */
+void ASFCharacter::OnSettingsChanged()
+{
+	const USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this);
+	if (CameraComp && Settings)
+	{
+		CameraComp->SetFieldOfView(Settings->GetFieldOfView());
+	}
+}
+
+/** Vrai si le tremblement de caméra est permis (désactivé par « réduction des effets »). */
+bool ASFCharacter::IsCameraShakeAllowed() const
+{
+	const USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this);
+	return !Settings || !Settings->GetReduceEffects();
 }
 
 /** Branche les commandes du joueur. */
@@ -139,8 +175,11 @@ void ASFCharacter::Aim(float Yaw, float Pitch)
 		RotateHeld(Yaw, Pitch, 0.f);
 		return;
 	}
-	AddControllerYawInput(Yaw);
-	AddControllerPitchInput(Pitch);
+	// La sensibilité de la souris (options) ne change que la caméra, pas la rotation de l'objet tenu.
+	const USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this);
+	const float Sensitivity = Settings ? Settings->GetMouseSensitivity() : 1.f;
+	AddControllerYawInput(Yaw * Sensitivity);
+	AddControllerPitchInput(Pitch * Sensitivity);
 }
 
 /** Event : clic droit, début d'appui. */
@@ -643,7 +682,7 @@ void ASFCharacter::ThrowChargeUpdate(float DeltaSeconds)
 			ThrowForce = FMath::GetMappedRangeValueClamped(FVector2D(0.f, MaxHoldReleasedTime),
 				FVector2D(MinThrowForce, MaxThrowForce), EHoldTime - ThrowTapTime);
 			const FVector2D ForceRange(MinThrowForce, MaxThrowForce);
-			if (CameraManager && ThrowChargeShake)
+			if (CameraManager && ThrowChargeShake && IsCameraShakeAllowed())
 			{
 				CameraManager->StartCameraShake(ThrowChargeShake,
 					FMath::GetMappedRangeValueClamped(ForceRange, FVector2D(0.6f, 3.f), ThrowForce));

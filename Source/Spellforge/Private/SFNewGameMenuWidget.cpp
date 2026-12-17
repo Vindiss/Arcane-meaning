@@ -2,6 +2,7 @@
 #include "SFOptionsWidget.h"
 #include "SFSettingsSubsystem.h"
 #include "Components/Button.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -9,6 +10,12 @@
 void USFNewGameMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	// Menu en interface seule : sans cela, le premier clic capture la souris et masque le curseur.
+	if (APlayerController* PlayerController = GetOwningPlayer())
+	{
+		PlayerController->SetInputMode(FInputModeUIOnly());
+		PlayerController->bShowMouseCursor = true;
+	}
 	if (USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this))
 	{
 		Settings->ApplyAudio();
@@ -35,6 +42,12 @@ void USFNewGameMenuWidget::NativeConstruct()
 /** Event : lance une nouvelle partie. */
 void USFNewGameMenuWidget::OnNewGameClicked()
 {
+	// Le mode de saisie survit au changement de niveau : on rend la souris au jeu avant de partir.
+	if (APlayerController* PlayerController = GetOwningPlayer())
+	{
+		PlayerController->bShowMouseCursor = false;
+		PlayerController->SetInputMode(FInputModeGameOnly());
+	}
 	UGameplayStatics::OpenLevel(this, NewGameLevel);
 }
 
