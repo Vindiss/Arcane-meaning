@@ -313,7 +313,16 @@ protected:
 	/** Event : affiche l'interface et règle le saut. */
 	virtual void BeginPlay() override;
 
+	/** Event : arrête d'écouter les réglages. */
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
 private:
+	/** Event : un réglage a changé (champ de vision). */
+	void OnSettingsChanged();
+
+	/** Vrai si le tremblement de caméra est permis (désactivé par « réduction des effets »). */
+	bool IsCameraShakeAllowed() const;
+
 	/** Event : action « regarder ». */
 	void OnLook(const FInputActionValue& Value);
 
