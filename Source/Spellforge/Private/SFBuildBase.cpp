@@ -12,11 +12,11 @@
 void ASFBuildBase::BeginPlay()
 {
 	Super::BeginPlay();
-	GroundCheck = SFFindComponent<UBoxComponent>(this, TEXT("GroundCheck"));
-	if (!GroundCheck)
+	GroundCheckBox = SFFindComponent<UBoxComponent>(this, TEXT("GroundCheck"));
+	if (!GroundCheckBox)
 	{
 		// Les constructions enfants la portent encore sous son ancien nom.
-		GroundCheck = SFFindComponent<UBoxComponent>(this, TEXT("Box"));
+		GroundCheckBox = SFFindComponent<UBoxComponent>(this, TEXT("Box"));
 	}
 }
 
@@ -34,7 +34,7 @@ void ASFBuildBase::Tick(float DeltaSeconds)
 /** Vrai si la zone touche un static mesh qui n'appartient pas à un objet. */
 bool ASFBuildBase::DetectGround() const
 {
-	if (!GroundCheck)
+	if (!GroundCheckBox)
 	{
 		return false;
 	}
@@ -43,9 +43,9 @@ bool ASFBuildBase::DetectGround() const
 	constexpr float Tolerance = 2.f;
 	TArray<FOverlapResult> Overlaps;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(SFGroundCheck), false, this);
-	GetWorld()->OverlapMultiByObjectType(Overlaps, GroundCheck->GetComponentLocation(), GroundCheck->GetComponentQuat(),
+	GetWorld()->OverlapMultiByObjectType(Overlaps, GroundCheckBox->GetComponentLocation(), GroundCheckBox->GetComponentQuat(),
 		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects),
-		FCollisionShape::MakeBox(GroundCheck->GetScaledBoxExtent() + FVector(Tolerance)), Params);
+		FCollisionShape::MakeBox(GroundCheckBox->GetScaledBoxExtent() + FVector(Tolerance)), Params);
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		const UStaticMeshComponent* Other = Cast<UStaticMeshComponent>(Overlap.GetComponent());

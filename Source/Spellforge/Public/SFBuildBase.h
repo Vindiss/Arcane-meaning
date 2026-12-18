@@ -50,5 +50,5 @@ private:
 
 	/** Zone de détection du sol, posée dans le Blueprint. */
 	UPROPERTY(Transient)
-	TObjectPtr<UBoxComponent> GroundCheck;
+	TObjectPtr<UBoxComponent> GroundCheckBox;
 };
