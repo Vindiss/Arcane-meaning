@@ -40,6 +40,22 @@ void ASFIngotBase::Tick(float DeltaSeconds)
 	UpdateHeatOverlay(DeltaSeconds);
 }
 
+/** Donne au lingot la pureté du minerai : ajuste sa valeur et sa taille. */
+void ASFIngotBase::SetPurity(int32 NewPurity)
+{
+	Purity = FMath::Clamp(NewPurity, 0, 10);
+	// Deux segments autour de 5, qui reste la référence (multiplicateur 1).
+	const auto Scale = [this](float AtZero, float AtMax)
+	{
+		return Purity < 5 ? FMath::Lerp(AtZero, 1.f, Purity / 5.f) : FMath::Lerp(1.f, AtMax, (Purity - 5) / 5.f);
+	};
+	// La valeur repart toujours de celle de la classe, pour ne pas se cumuler.
+	FinalVal = GetClass()->GetDefaultObject<ASFIngotBase>()->FinalVal * Scale(ValueAtPurityZero, ValueAtPurityMax);
+	const float Size = FMath::Max(Scale(SizeAtPurityZero, SizeAtPurityMax), 0.1f);
+	SetActorScale3D(GetActorScale3D() * (Size / AppliedSize));
+	AppliedSize = Size;
+}
+
 /** Crée la lueur de chaleur. */
 void ASFIngotBase::InitializeHeatOverlay()
 {

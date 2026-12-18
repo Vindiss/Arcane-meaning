@@ -2,8 +2,15 @@
 #include "SFComponentUtils.h"
 #include "SFMineralBase.h"
 #include "SFSmeltingDamage.h"
+#include "SFPowerAudioComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/LightComponent.h"
 #include "Kismet/GameplayStatics.h"
+
+ASFMagicFire::ASFMagicFire()
+{
+	PowerAudio = CreateDefaultSubobject<USFPowerAudioComponent>(TEXT("PowerAudio"));
+}
 
 /** Event : initialise les effets. */
 void ASFMagicFire::BeginPlay()
@@ -11,6 +18,7 @@ void ASFMagicFire::BeginPlay()
 	Super::BeginPlay();
 	bEquippable = false;
 	LocationOffset = FVector::ZeroVector;
+	FitAura();
 	UpdateFireEffects();
 }
 
@@ -56,8 +64,25 @@ void ASFMagicFire::UpdateFireEffects()
 			Flame->Deactivate();
 		}
 	}
+	if (USceneComponent* Aura = SFFindComponent<USceneComponent>(this, TEXT("Aura")))
+	{
+		Aura->SetVisibility(bIsActive);
+	}
 	if (USceneComponent* Glow = SFFindComponent<USceneComponent>(this, TEXT("FireGlow")))
 	{
 		Glow->SetVisibility(bIsActive);
+	}
+}
+
+/** Ajuste l'aura aux limites de la zone de fusion. */
+void ASFMagicFire::FitAura()
+{
+	USceneComponent* Aura = SFFindComponent<USceneComponent>(this, TEXT("Aura"));
+	const USphereComponent* Fire = SFFindComponent<USphereComponent>(this, TEXT("Fire"));
+	if (Aura && Fire)
+	{
+		// La sphère de base du moteur a un rayon de 50.
+		Aura->SetWorldLocation(Fire->GetComponentLocation());
+		Aura->SetWorldScale3D(FVector(Fire->GetScaledSphereRadius() / 50.f));
 	}
 }

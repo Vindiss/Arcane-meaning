@@ -78,6 +78,7 @@ float ASFMineralBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageE
 			AActor* Spawned = GetWorld()->SpawnActor<AActor>(MeltedIngot, Mesh->GetComponentTransform(), Params);
 			if (ASFIngotBase* Ingot = Cast<ASFIngotBase>(Spawned))
 			{
+				Ingot->SetPurity(Purity);
 				Ingot->CurrentHeat = MeltingPoint;
 				Ingot->CaptureSmeltingHeat();
 			}

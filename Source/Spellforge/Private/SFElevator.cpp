@@ -1,6 +1,7 @@
 #include "SFElevator.h"
 #include "SFComponentUtils.h"
 #include "SFGameInstance.h"
+#include "SFIngotBase.h"
 #include "SFMineralBase.h"
 #include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -60,66 +61,105 @@ void ASFElevator::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (Move.Direction == 0)
 	{
+		CountCooledIngots();
 		return;
 	}
 	const bool bFinished = Move.Advance(DeltaSeconds, MoveLength);
 	const float Alpha = MoveCurve.GetRichCurveConst()->Eval(Move.Time);
 	SetActorLocation(FMath::Lerp(InitLocation, FVector(0.f, 0.f, 20.f), Alpha));
-	if (bFinished && bMechanicArmed)
+	if (!bFinished)
+	{
+		return;
+	}
+	if (bMechanicArmed)
 	{
 		bMechanicArmed = false;
 		ElevatorMechanic();
 	}
+	else
+	{
+		ReleaseRiders();
+	}
 }
 
-/** Event : un minerai entre dans l'ascenseur. */
+/** Event : un minerai ou un lingot entre dans l'ascenseur. */
 void ASFElevator::OnBoxBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	ASFMineralBase* Mineral = Cast<ASFMineralBase>(OtherActor);
-	if (!Mineral)
+	if (ASFIngotBase* Ingot = Cast<ASFIngotBase>(OtherActor))
 	{
-		return;
+		// Un lingot chaud n'a pas encore de valeur : il attend d'avoir refroidi.
+		if (Ingot->bHot)
+		{
+			HotIngots.AddUnique(Ingot);
+			return;
+		}
+		ItemAdded(Ingot);
 	}
-	UGameplayStatics::PlaySound2D(this, SuccessSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-	MineralAdded(Mineral);
-	GetWorldTimerManager().ClearTimer(MineralTimerHandle);
-	TimerComboMaxWithMineral = TimerComboMax / (1.f + TimerComboCoeffDiminution * (CountMineral - 1));
-	GetWorldTimerManager().SetTimer(MineralTimerHandle, this, &ASFElevator::ElevatorUp, TimerComboMaxWithMineral, false);
+	else if (ASFMineralBase* Mineral = Cast<ASFMineralBase>(OtherActor))
+	{
+		ItemAdded(Mineral);
+	}
 }
 
-/** Event : un minerai sort de l'ascenseur. */
+/** Event : un minerai ou un lingot sort de l'ascenseur. */
 void ASFElevator::OnBoxEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
 	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex)
 {
-	if (ASFMineralBase* Mineral = Cast<ASFMineralBase>(OtherActor))
+	ASFItemBase* Item = Cast<ASFItemBase>(OtherActor);
+	// Un minerai a plusieurs composants : il ne sort que quand plus aucun ne touche la zone.
+	if (!Item || (!Item->IsActorBeingDestroyed() && OverlappedComp->IsOverlappingActor(Item)))
+	{
+		return;
+	}
+	HotIngots.Remove(Cast<ASFIngotBase>(Item));
+	if (ItemsInElevator.Contains(Item))
 	{
 		UGameplayStatics::PlaySound2D(this, FailureSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-		MineralRemoved(Mineral);
+		ItemRemoved(Item);
 	}
 }
 
-/** Event : monte l'ascenseur avec les minerais présents. */
+/** Event : monte l'ascenseur avec le chargement présent. */
 void ASFElevator::ElevatorUp()
 {
 	UGameplayStatics::PlaySound2D(this, MoveSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-	TArray<AActor*> Minerals;
-	GetOverlappingActors(Minerals, ASFMineralBase::StaticClass());
-	for (AActor* Actor : Minerals)
+	TArray<AActor*> Cargo;
+	GetOverlappingActors(Cargo, ASFItemBase::StaticClass());
+	bool bSomethingToSell = false;
+	for (AActor* Actor : Cargo)
 	{
-		ASFMineralBase* Mineral = Cast<ASFMineralBase>(Actor);
-		if (!Mineral)
+		ASFItemBase* Item = Cast<ASFItemBase>(Actor);
+		if (Item && ItemsInElevator.Contains(Item))
+		{
+			bSomethingToSell = true;
+		}
+	}
+	if (!bSomethingToSell)
+	{
+		return;
+	}
+	for (AActor* Actor : Cargo)
+	{
+		ASFItemBase* Item = Cast<ASFItemBase>(Actor);
+		ASFIngotBase* Ingot = Cast<ASFIngotBase>(Actor);
+		const bool bRider = Ingot && HotIngots.Contains(Ingot);
+		if (!Item || (!bRider && !ItemsInElevator.Contains(Item)))
 		{
 			continue;
 		}
-		if (UStaticMeshComponent* Mesh = Mineral->GetItemMeshComponent())
+		if (UStaticMeshComponent* Mesh = Item->GetItemMeshComponent())
 		{
 			Mesh->SetSimulatePhysics(false);
 		}
-		Mineral->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
-		Move.Play();
-		bMechanicArmed = true;
+		Item->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
+		if (bRider)
+		{
+			Riders.AddUnique(Ingot);
+		}
 	}
+	Move.Play();
+	bMechanicArmed = true;
 }
 
 /** Event : redescend l'ascenseur. */
@@ -129,28 +169,72 @@ void ASFElevator::ElevatorDown()
 	Move.Reverse();
 }
 
-/** Vend les minerais et redescend. */
+/** Vend le chargement et redescend. */
 void ASFElevator::ElevatorMechanic()
 {
-	TArray<TObjectPtr<ASFMineralBase>> ToDestroy = MineralInElevator;
-	MineralInElevator.Empty();
+	TArray<TObjectPtr<ASFItemBase>> ToSell = ItemsInElevator;
+	ItemsInElevator.Empty();
 	USFGameInstance* Game = Cast<USFGameInstance>(GetGameInstance());
-	for (ASFMineralBase* Mineral : ToDestroy)
+	for (ASFItemBase* Item : ToSell)
 	{
-		if (!IsValid(Mineral))
+		if (!IsValid(Item))
 		{
 			continue;
 		}
 		if (Game)
 		{
-			Game->MoneyAdd(FMath::TruncToInt(Mineral->Value));
+			if (const ASFMineralBase* Mineral = Cast<ASFMineralBase>(Item))
+			{
+				Game->MoneyAdd(FMath::TruncToInt(Mineral->Value));
+			}
+			else if (const ASFIngotBase* Ingot = Cast<ASFIngotBase>(Item))
+			{
+				Game->MoneyAdd(FMath::RoundToInt(Ingot->FinalVal));
+			}
 		}
 		UGameplayStatics::PlaySound2D(this, MoneySound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-		Mineral->Destroy();
-		OnComboFinished.Broadcast();
-		ElevatorDown();
+		Item->Destroy();
 	}
 	CountMineral = 0;
+	OnComboFinished.Broadcast();
+	ElevatorDown();
+}
+
+/** Compte les lingots qui ont refroidi dans l'ascenseur. */
+void ASFElevator::CountCooledIngots()
+{
+	for (int32 Index = HotIngots.Num() - 1; Index >= 0; --Index)
+	{
+		ASFIngotBase* Ingot = HotIngots[Index].Get();
+		if (!Ingot || !Ingot->bHot)
+		{
+			HotIngots.RemoveAt(Index);
+			if (Ingot)
+			{
+				ItemAdded(Ingot);
+			}
+		}
+	}
+}
+
+/** Rend leur physique aux lingots chauds qui ont fait l'aller-retour. */
+void ASFElevator::ReleaseRiders()
+{
+	for (const TWeakObjectPtr<ASFIngotBase>& Rider : Riders)
+	{
+		if (ASFIngotBase* Ingot = Rider.Get())
+		{
+			Ingot->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+			if (UStaticMeshComponent* Mesh = Ingot->GetItemMeshComponent())
+			{
+				Mesh->SetSimulatePhysics(true);
+				// Sans cela, le corps garde la vitesse de la descente et traverse le wagonnet.
+				Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			}
+		}
+	}
+	Riders.Empty();
 }
 
 /** Renvoie le temps restant avant le départ de l'ascenseur. */
@@ -159,23 +243,30 @@ float ASFElevator::GetComboTimeRemaining() const
 	return GetWorldTimerManager().GetTimerRemaining(MineralTimerHandle);
 }
 
-/** Ajoute un minerai au combo. */
-void ASFElevator::MineralAdded(ASFMineralBase* Mineral)
+/** Ajoute un minerai ou un lingot refroidi au combo et relance le minuteur. */
+void ASFElevator::ItemAdded(ASFItemBase* Item)
 {
-	MineralInElevator.Add(Mineral);
-	CountMineral = MineralInElevator.Num();
+	if (ItemsInElevator.Contains(Item))
+	{
+		return;
+	}
+	ItemsInElevator.Add(Item);
+	CountMineral = ItemsInElevator.Num();
+	UGameplayStatics::PlaySound2D(this, SuccessSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
 	if (CountMineral == 1)
 	{
 		OnComboStarted.Broadcast();
 	}
 	OnComboChanged.Broadcast(CountMineral);
+	TimerComboMaxWithMineral = TimerComboMax / (1.f + TimerComboCoeffDiminution * (CountMineral - 1));
+	GetWorldTimerManager().SetTimer(MineralTimerHandle, this, &ASFElevator::ElevatorUp, TimerComboMaxWithMineral, false);
 }
 
-/** Retire un minerai du combo. */
-void ASFElevator::MineralRemoved(ASFMineralBase* Mineral)
+/** Retire un objet du combo. */
+void ASFElevator::ItemRemoved(ASFItemBase* Item)
 {
-	MineralInElevator.RemoveSingle(Mineral);
-	CountMineral = MineralInElevator.Num();
+	ItemsInElevator.RemoveSingle(Item);
+	CountMineral = ItemsInElevator.Num();
 	if (CountMineral <= 0)
 	{
 		OnComboFinished.Broadcast();

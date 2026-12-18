@@ -38,6 +38,30 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ingot")
 	TObjectPtr<UMaterialInterface> HeatMaterial;
 
+	/** Pureté héritée du minerai fondu (0 à 10). 5 laisse la valeur et la taille d'origine. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Ingot|Purity")
+	int32 Purity = 5;
+
+	/** Multiplicateur de valeur à pureté 0. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ingot|Purity", meta = (ClampMin = "0"))
+	float ValueAtPurityZero = 0.4f;
+
+	/** Multiplicateur de valeur à pureté 10. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ingot|Purity", meta = (ClampMin = "0"))
+	float ValueAtPurityMax = 1.6f;
+
+	/** Multiplicateur de taille à pureté 0. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ingot|Purity", meta = (ClampMin = "0.1"))
+	float SizeAtPurityZero = 0.7f;
+
+	/** Multiplicateur de taille à pureté 10. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ingot|Purity", meta = (ClampMin = "0.1"))
+	float SizeAtPurityMax = 1.3f;
+
+	/** Donne au lingot la pureté du minerai : ajuste sa valeur et sa taille. */
+	UFUNCTION(BlueprintCallable, Category = "Ingot")
+	void SetPurity(int32 NewPurity);
+
 	/** Mémorise la chaleur de départ pour la lueur. */
 	UFUNCTION(BlueprintCallable, Category = "Ingot")
 	void CaptureSmeltingHeat();
@@ -65,4 +89,7 @@ private:
 
 	/** Intensité de lueur affichée (0 à 1). */
 	float DisplayedHeat = 0.f;
+
+	/** Facteur de taille déjà appliqué par la pureté. */
+	float AppliedSize = 1.f;
 };

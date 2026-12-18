@@ -1,6 +1,12 @@
 #include "SFTorch.h"
+#include "SFPowerAudioComponent.h"
 #include "SFComponentUtils.h"
 #include "Components/SceneComponent.h"
+
+ASFTorch::ASFTorch()
+{
+	PowerAudio = CreateDefaultSubobject<USFPowerAudioComponent>(TEXT("PowerAudio"));
+}
 
 /** Event : initialise la flamme. */
 void ASFTorch::BeginPlay()

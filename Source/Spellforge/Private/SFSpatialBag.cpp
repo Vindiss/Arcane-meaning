@@ -1,5 +1,9 @@
 #include "SFSpatialBag.h"
 #include "SFCharacter.h"
+#include "SFDynamite.h"
+#include "SFSpatialRift.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -14,12 +18,19 @@ void ASFSpatialBag::SecondaryUse()
 	{
 		return;
 	}
+	// Une dynamite allumée exploserait à l'intérieur du sac.
+	const ASFDynamite* Dynamite = Cast<ASFDynamite>(Item);
+	if (Dynamite && Dynamite->bLit)
+	{
+		return;
+	}
 	if (StoredItems.Num() >= InventorySize)
 	{
 		UKismetSystemLibrary::PrintString(this, TEXT("Spatial Bag is full"));
 		return;
 	}
 	StoredItems.Add(Item);
+	SpawnRift(Item, 1.f);
 	Item->SetActorHiddenInGame(true);
 	Item->SetActorEnableCollision(false);
 	Item->SetActorTickEnabled(false);
@@ -63,7 +74,30 @@ void ASFSpatialBag::PrimaryUse()
 		Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
 		Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 	}
+	SpawnRift(ReleasingItem, -1.f);
 	UKismetSystemLibrary::PrintString(this, TEXT("Spatial Bag: item released"));
+}
+
+/** Ouvre une spirale à l'emplacement de l'objet, à sa taille. */
+void ASFSpatialBag::SpawnRift(const ASFItemBase* Item, float SpinDirection) const
+{
+	const UStaticMeshComponent* Mesh = Item->GetItemMeshComponent();
+	if (!Mesh || !RiftMaterial)
+	{
+		return;
+	}
+	const FBoxSphereBounds Bounds = Mesh->Bounds;
+	// Avancée vers la caméra pour que l'objet ne cache pas la spirale.
+	FVector Location = Bounds.Origin;
+	if (const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0))
+	{
+		const FVector ToCamera = Camera->GetCameraLocation() - Location;
+		Location += ToCamera.GetSafeNormal() * FMath::Min(Bounds.SphereRadius, ToCamera.Size() * 0.5f);
+	}
+	if (ASFSpatialRift* Rift = GetWorld()->SpawnActor<ASFSpatialRift>(Location, FRotator::ZeroRotator))
+	{
+		Rift->Open(RiftMaterial, FMath::Clamp(Bounds.SphereRadius * 2.8f, 70.f, 300.f), RiftDuration, SpinDirection);
+	}
 }
 
 /** Cherche un emplacement libre devant le joueur pour ReleasingItem. */
