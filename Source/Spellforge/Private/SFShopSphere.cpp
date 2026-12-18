@@ -1,0 +1,232 @@
+#include "SFShopSphere.h"
+#include "Engine/GameInstance.h"
+#include "SFCharacter.h"
+#include "SFShopSubsystem.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
+#include "UObject/ConstructorHelpers.h"
+
+/** Crée le mesh physique (sphère) et le mesh miniature qu'elle contient. */
+ASFShopSphere::ASFShopSphere()
+{
+	// Le composant s'appelle « StaticMesh » comme dans les autres objets (contour, aspiration du néant).
+	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMesh"));
+	RootComponent = Body;
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	if (SphereMesh.Succeeded())
+	{
+		Body->SetStaticMesh(SphereMesh.Object);
+	}
+	Body->SetWorldScale3D(FVector(0.4f));
+	Body->SetCollisionProfileName(TEXT("PhysicsActor"));
+	Body->SetSimulatePhysics(true);
+	Body->SetNotifyRigidBodyCollision(true);
+	Body->SetGenerateOverlapEvents(true);
+
+	MiniatureComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Miniature"));
+	MiniatureComp->SetupAttachment(Body);
+	MiniatureComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	MiniatureComp->SetRelativeScale3D(FVector(0.5f));
+	MiniatureComp->SetCastShadow(false);
+}
+
+/** Event : branche la détection d'impact et applique le matériau non payé. */
+void ASFShopSphere::BeginPlay()
+{
+	Super::BeginPlay();
+	if (UStaticMeshComponent* Body = GetItemMeshComponent())
+	{
+		Body->OnComponentHit.AddUniqueDynamic(this, &ASFShopSphere::OnSphereHit);
+	}
+	RefreshMaterial();
+}
+
+/** Renseigne l'article contenu : objet libéré, prix, potion, miniature. */
+void ASFShopSphere::InitSphere(TSubclassOf<AActor> InItemClass, int32 InPrice, bool bInPotion, FName InUpgradeId,
+	UStaticMesh* InMiniature)
+{
+	ItemClass = InItemClass;
+	Price = InPrice;
+	bPotion = bInPotion;
+	UpgradeId = InUpgradeId;
+	if (MiniatureComp)
+	{
+		MiniatureComp->SetStaticMesh(InMiniature);
+	}
+}
+
+/** Applique le matériau selon l'état payé ou non. */
+void ASFShopSphere::RefreshMaterial()
+{
+	UMaterialInterface* Material = bPaid ? PaidMaterial.Get() : UnpaidMaterial.Get();
+	if (Material)
+	{
+		if (UStaticMeshComponent* Body = GetItemMeshComponent())
+		{
+			Body->SetMaterial(0, Material);
+		}
+	}
+}
+
+/** Vrai si le joueur tient cette sphère. */
+bool ASFShopSphere::IsHeldByPlayer() const
+{
+	const ASFCharacter* Player = Cast<ASFCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	return Player && Player->GrabbedActor == this;
+}
+
+/** Lâche la sphère si le joueur la tient en main. */
+void ASFShopSphere::ReleaseFromPlayer()
+{
+	ASFCharacter* Player = Cast<ASFCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (Player && Player->GrabbedActor == this)
+	{
+		Player->ReleaseObject(false);
+	}
+}
+
+/** Signale que la sphère est (ou n'est plus) dans le cercle magique : elle ne s'évapore pas tant qu'elle y est. */
+void ASFShopSphere::SetInPurchaseZone(bool bInZone)
+{
+	bInPurchaseZone = bInZone;
+	if (bInZone)
+	{
+		UnpaidElapsed = 0.f;
+	}
+}
+
+/** Valide le paiement : la sphère devient jaune (ou la potion applique son amélioration et disparaît). */
+void ASFShopSphere::MarkPaid()
+{
+	if (bPaid || bConsumed)
+	{
+		return;
+	}
+	bPaid = true;
+	UnpaidElapsed = 0.f;
+
+	if (bPotion)
+	{
+		// Une potion s'applique tout de suite au paiement, sans bris, puis elle est consommée.
+		if (USFShopSubsystem* Shop = GetGameInstance()->GetSubsystem<USFShopSubsystem>())
+		{
+			Shop->MarkUpgradeBought(UpgradeId);
+		}
+		bConsumed = true;
+		ReleaseFromPlayer();
+		if (BreakEffect)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BreakEffect, GetActorLocation());
+		}
+		UGameplayStatics::PlaySoundAtLocation(this, BreakSound, GetActorLocation());
+		Destroy();
+		return;
+	}
+	RefreshMaterial();
+}
+
+/** Event : lancée par le joueur ; arme le bris si la force atteint le seuil. */
+void ASFShopSphere::ThrowObject(float ThrowForce)
+{
+	Super::ThrowObject(ThrowForce);
+	const ASFCharacter* Player = Cast<ASFCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	// Seuil commun à toutes les sphères : une part (75 %) de la force de jet maximale du joueur.
+	if (Player && !bPotion && ThrowForce >= Player->MaxThrowForce * BreakThresholdRatio)
+	{
+		bBreakArmed = true;
+		ArmTimeLeft = ArmDuration;
+	}
+}
+
+/** Event : impact de la sphère ; la brise si un jet puissant l'a armée. */
+void ASFShopSphere::OnSphereHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	FVector NormalImpulse, const FHitResult& Hit)
+{
+	// Le joueur et l'acteur lui-même ne comptent pas comme un impact.
+	if (!bBreakArmed || bConsumed || !OtherActor || OtherActor == this || OtherActor->IsA<APawn>())
+	{
+		return;
+	}
+	BreakSphere();
+}
+
+/** Brise la sphère : libère l'objet si elle est payée, sinon rien n'en sort. */
+void ASFShopSphere::BreakSphere()
+{
+	if (bConsumed)
+	{
+		return;
+	}
+	bConsumed = true;
+	ReleaseFromPlayer();
+	const FVector Location = GetActorLocation();
+	const FRotator Rotation = GetActorRotation();
+
+	// Seule une sphère payée libère l'objet réel ; non payée, elle se brise à vide.
+	if (bPaid && ItemClass)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		GetWorld()->SpawnActor<AActor>(ItemClass, Location, Rotation, Params);
+	}
+	if (BreakEffect)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BreakEffect, Location);
+	}
+	UGameplayStatics::PlaySoundAtLocation(this, BreakSound, Location);
+	Destroy();
+}
+
+/** Fait disparaître la sphère non payée, avec un éclair (sortie de boutique) ou de la fumée (temps écoulé). */
+void ASFShopSphere::VanishUnpaid(bool bWithLightning)
+{
+	// Une sphère payée ne disparaît jamais.
+	if (bPaid || bConsumed)
+	{
+		return;
+	}
+	bConsumed = true;
+	ReleaseFromPlayer();
+	const FVector Location = GetActorLocation();
+	UNiagaraSystem* Effect = bWithLightning ? LightningEffect.Get() : VanishEffect.Get();
+	if (Effect)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, Effect, Location);
+	}
+	if (bWithLightning)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, LightningSound, Location);
+	}
+	Destroy();
+}
+
+/** Event : décompte la disparition d'une sphère non payée laissée à terre et le délai d'armement. */
+void ASFShopSphere::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (bBreakArmed)
+	{
+		ArmTimeLeft -= DeltaSeconds;
+		if (ArmTimeLeft <= 0.f)
+		{
+			bBreakArmed = false;
+		}
+	}
+
+	// Une sphère non payée laissée à terre, hors du cercle et hors des mains, finit par disparaître.
+	if (!bPaid && !bConsumed && !bInPurchaseZone && !IsHeldByPlayer())
+	{
+		UnpaidElapsed += DeltaSeconds;
+		if (UnpaidElapsed >= UnpaidLifetime)
+		{
+			VanishUnpaid(false);
+		}
+	}
+	else
+	{
+		UnpaidElapsed = 0.f;
+	}
+}
