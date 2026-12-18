@@ -14,6 +14,12 @@ class SPELLFORGE_API ASFElevatorLever : public ASFBuildBase
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lever")
+	float CallPositionOffset = 0.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lever")
+	TObjectPtr<AActor> Elevator;
+
 	/** Inclinaison du manche au repos (pitch). */
 	UPROPERTY(EditAnywhere, Category = "Lever")
 	float RestPitch = 32.f;
@@ -51,6 +57,12 @@ private:
 	/** Manche animé, composant « LeverHandle » du Blueprint. */
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> LeverArm;
+
+	UPROPERTY(Transient)
+	FVector CurrentLocSelf = FVector::ZeroVector;
+
+	UPROPERTY(Transient)
+	FVector CurrentLocElevator = FVector::ZeroVector;
 
 	/** Temps écoulé depuis que le levier a été tiré, négatif au repos. */
 	float PullElapsed = -1.f;

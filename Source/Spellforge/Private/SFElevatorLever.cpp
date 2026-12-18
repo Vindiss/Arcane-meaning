@@ -11,6 +11,7 @@ void ASFElevatorLever::BeginPlay()
 {
 	Super::BeginPlay();
 	LeverArm = SFFindComponent<USceneComponent>(this, TEXT("LeverHandle"));
+	CurrentLocSelf = GetActorLocation();
 }
 
 /** Event : anime le manche, tiré d'un coup sec puis ramené lentement. */
@@ -53,5 +54,8 @@ void ASFElevatorLever::ToggleOnOff()
 	PullElapsed = 0.f;
 	UGameplayStatics::PlaySoundAtLocation(this, PullSound, GetActorLocation(), FRotator::ZeroRotator, 0.8f, 1.f, 0.f,
 		SoundAttenuation);
+
 	UKismetSystemLibrary::PrintString(this, TEXT("Call Elevator!"));
+	CurrentLocElevator = Elevator->GetActorLocation();
+	Elevator->SetActorLocation(FVector(CurrentLocElevator.X, CurrentLocElevator.Y, CurrentLocSelf.Z + CallPositionOffset));
 }
