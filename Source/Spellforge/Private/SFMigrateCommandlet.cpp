@@ -187,7 +187,7 @@ namespace SFMigrate
 	{
 		TMap<FName, FName> Map;
 		const TCHAR* Same[] = {
-			TEXT("Money"), TEXT("AllMoneyInGame"), TEXT("TimerComboMax"), TEXT("HeightElevation"), TEXT("ChainLocation"),
+			TEXT("Money"), TEXT("AllMoneyInGame"), TEXT("HeightElevation"), TEXT("ChainLocation"),
 			TEXT("ItemMesh"), TEXT("ObjectState"), TEXT("TargetDrillSpeed"), TEXT("Acceleration"), TEXT("Power"),
 			TEXT("CoolingPower"), TEXT("WindForceFalloff"), TEXT("SmeltPower"), TEXT("Cooldown"), TEXT("Cooldown2"),
 			TEXT("StartRotation"), TEXT("EndRotation"), TEXT("InventorySize"), TEXT("Value"), TEXT("HP"), TEXT("Weight"),
@@ -211,7 +211,7 @@ namespace SFMigrate
 			Map.Add(FName(Name), FName(Name));
 		}
 		const TPair<const TCHAR*, const TCHAR*> Renamed[] = {
-			{ TEXT("TimerComboCoeffDiminition"), TEXT("TimerComboCoeffDiminution") }, { TEXT("Name"), TEXT("ItemName") },
+			{ TEXT("Name"), TEXT("ItemName") },
 			{ TEXT("Description"), TEXT("ItemDescription") }, { TEXT("Equippable?"), TEXT("bEquippable") },
 			{ TEXT("LocationOffSet"), TEXT("LocationOffset") }, { TEXT("RotationOffSet"), TEXT("RotationOffset") },
 			{ TEXT("IsActive?"), TEXT("bIsActive") }, { TEXT("pushStrenghFan"), TEXT("PushStrength") },
@@ -531,11 +531,6 @@ namespace SFMigrate
 			{
 				Record.Curves.Add(TEXT("DrillCurve"), Curve);
 				Record.Floats.Add(TEXT("DrillLength"), Timeline->TimelineLength);
-			}
-			else if (Record.NativeClass == ASFElevator::StaticClass())
-			{
-				Record.Curves.Add(TEXT("MoveCurve"), Curve);
-				Record.Floats.Add(TEXT("MoveLength"), Timeline->TimelineLength);
 			}
 			UE_LOG(LogSFMigrate, Display, TEXT("%s : timeline %s (%d piste(s), %.2f s)"), *Record.Blueprint->GetName(),
 				*Timeline->GetVariableName().ToString(), Timeline->FloatTracks.Num(), Timeline->TimelineLength);

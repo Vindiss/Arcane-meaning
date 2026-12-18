@@ -1,4 +1,4 @@
-#include "SFHudWidget.h"
+﻿#include "SFHudWidget.h"
 #include "SFBuildBase.h"
 #include "SFCharacter.h"
 #include "SFDynamite.h"
@@ -9,30 +9,22 @@
 #include "SFPortal.h"
 #include "SFBasket.h"
 #include "SFSpatialBag.h"
-#include "Components/Slider.h"
 #include "Components/TextBlock.h"
 #include "Kismet/GameplayStatics.h"
 
-/** Event : retrouve l'ascenseur et écoute ses combos. */
+/** Event : cache les restes de l'ancien combo. */
 void USFHudWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-	Elevator = Cast<ASFElevator>(UGameplayStatics::GetActorOfClass(this, ASFElevator::StaticClass()));
-	if (Elevator)
-	{
-		Elevator->OnComboChanged.AddUniqueDynamic(this, &USFHudWidget::OnComboChanged);
-		Elevator->OnComboStarted.AddUniqueDynamic(this, &USFHudWidget::OnComboStarted);
-		Elevator->OnComboFinished.AddUniqueDynamic(this, &USFHudWidget::OnComboFinished);
-	}
+	HideObsoleteComboWidgets();
 }
 
-/** Event : met à jour l'aide des touches, l'argent et le minuteur. */
+/** Event : met à jour l'aide des touches et l'argent. */
 void USFHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
 	Super::NativeTick(MyGeometry, InDeltaTime);
 	UpdateKeyHints();
 	UpdateMoney();
-	UpdateElevatorTimer();
 }
 
 /** Affiche l'argent disponible. */
@@ -42,16 +34,6 @@ void USFHudWidget::UpdateMoney()
 	if (UTextBlock* Text = Cast<UTextBlock>(GetWidgetFromName(TEXT("Count-Money_T"))); Text && Game)
 	{
 		Text->SetText(FText::Format(NSLOCTEXT("SpellForge", "Money", "{0} $"), FText::AsNumber(Game->Money)));
-	}
-}
-
-/** Avance la jauge de temps de l'ascenseur. */
-void USFHudWidget::UpdateElevatorTimer()
-{
-	USlider* Slider = Cast<USlider>(GetWidgetFromName(TEXT("ComboTimeRemaining")));
-	if (Slider && Elevator && Elevator->TimerComboMaxWithMineral > 0.f)
-	{
-		Slider->SetValue(Elevator->GetComboTimeRemaining() / Elevator->TimerComboMaxWithMineral);
 	}
 }
 
@@ -119,43 +101,26 @@ void USFHudWidget::UpdateKeyHints()
 		Hint += (Portal && Portal->IsConnected()) ? TEXT("    [F] Hang up    [B] Precision build")
 			: TEXT("    [F] On / Off    [B] Precision build");
 	}
-	if (Cast<ASFElevatorLever>(Player->CurrentLook.Get()))
+	if (const ASFElevatorLever* Lever = Cast<ASFElevatorLever>(Player->CurrentLook.Get()))
 	{
-		Hint = TEXT("[F] Call Elevator");
+		const ASFElevator* Elevator = Lever->Elevator;
+		const bool bHere = Elevator && Elevator->IsStoppedAt(Lever->GetActorLocation().Z + Lever->CallPositionOffset);
+		Hint = !Elevator || Elevator->IsMoving() ? TEXT("Elevator on its way")
+			: (bHere ? (Elevator->HasItemsToSell() ? TEXT("[F] Send elevator to sell") : TEXT("Elevator is empty"))
+				: TEXT("[F] Call elevator"));
 	}
 	Text->SetText(FText::FromString(Hint));
 	Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
-/** Event : le nombre de minerais du combo a changé. */
-void USFHudWidget::OnComboChanged(int32 ComboCount)
-{
-	if (UTextBlock* Text = Cast<UTextBlock>(GetWidgetFromName(TEXT("ComboCount"))))
-	{
-		Text->SetText(FText::Format(NSLOCTEXT("SpellForge", "Combo", "x {0}"), FText::AsNumber(ComboCount)));
-	}
-}
-
-/** Event : un combo commence. */
-void USFHudWidget::OnComboStarted()
-{
-	SetComboVisible(ESlateVisibility::Visible);
-}
-
-/** Event : le combo est terminé. */
-void USFHudWidget::OnComboFinished()
-{
-	SetComboVisible(ESlateVisibility::Hidden);
-}
-
-/** Affiche ou cache les éléments du combo. */
-void USFHudWidget::SetComboVisible(ESlateVisibility NewVisibility)
+/** Cache les anciens éléments du combo : l'ascenseur n'a plus de minuteur. */
+void USFHudWidget::HideObsoleteComboWidgets()
 {
 	for (const TCHAR* Name : { TEXT("ComboCount"), TEXT("ComboTimeRemaining") })
 	{
 		if (UWidget* Widget = GetWidgetFromName(Name))
 		{
-			Widget->SetVisibility(NewVisibility);
+			Widget->SetVisibility(ESlateVisibility::Collapsed);
 		}
 	}
 }

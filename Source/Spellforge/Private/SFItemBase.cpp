@@ -24,18 +24,26 @@ UStaticMeshComponent* ASFItemBase::GetItemMeshComponent() const
 /** Allume le contour de l'objet visé. */
 void ASFItemBase::OutlineStart()
 {
-	if (UStaticMeshComponent* Mesh = GetItemMeshComponent())
-	{
-		Mesh->SetRenderCustomDepth(true);
-	}
+	SetOutline(true);
 }
 
 /** Éteint le contour de l'objet visé. */
 void ASFItemBase::OutlineEnd()
 {
-	if (UStaticMeshComponent* Mesh = GetItemMeshComponent())
+	SetOutline(false);
+}
+
+/** Règle la profondeur personnalisée de tous les meshes de l'objet : les minerais et lingots ont un second mesh « Core ». */
+void ASFItemBase::SetOutline(bool bOn)
+{
+	TArray<UStaticMeshComponent*> Meshes;
+	GetComponents<UStaticMeshComponent>(Meshes);
+	for (UStaticMeshComponent* Mesh : Meshes)
 	{
-		Mesh->SetRenderCustomDepth(false);
+		if (Mesh && Mesh->IsVisible())
+		{
+			Mesh->SetRenderCustomDepth(bOn);
+		}
 	}
 }
 

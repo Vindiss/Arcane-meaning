@@ -53,6 +53,9 @@ public:
 	/** Renvoie le composant mesh « StaticMesh » du Blueprint. */
 	UStaticMeshComponent* GetItemMeshComponent() const;
 
+	/** Active ou coupe la profondeur personnalisée de chaque mesh de l'objet. */
+	void SetOutline(bool bOn);
+
 	/** Allume le contour de l'objet visé. */
 	UFUNCTION(BlueprintCallable, Category = "Item")
 	void OutlineStart();

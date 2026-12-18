@@ -5,8 +5,9 @@
 #include "SFMineralBase.h"
 #include "Components/ShapeComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Kismet/GameplayStatics.h"
+#include "Components/TimelineComponent.h"
 #include "TimerManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Sound/SoundBase.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -15,6 +16,7 @@
 ASFElevator::ASFElevator()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	MoveTimeline = CreateDefaultSubobject<UTimelineComponent>(TEXT("MoveTimeline"));
 }
 
 /** Event : construit la chaîne. */
@@ -44,38 +46,73 @@ void ASFElevator::OnConstruction(const FTransform& Transform)
 	}
 }
 
-/** Event : mémorise la position de départ et branche la zone. */
+
+/** Event : branche la zone de chargement et prépare la lecture du trajet. */
 void ASFElevator::BeginPlay()
 {
 	Super::BeginPlay();
-	InitLocation = GetActorLocation();
 	if (UShapeComponent* Box = SFFindComponent<UShapeComponent>(this, TEXT("Box")))
 	{
 		Box->OnComponentBeginOverlap.AddUniqueDynamic(this, &ASFElevator::OnBoxBeginOverlap);
 		Box->OnComponentEndOverlap.AddUniqueDynamic(this, &ASFElevator::OnBoxEndOverlap);
 	}
+
+	UCurveFloat* Curve = MoveEaseCurve;
+	if (!Curve)
+	{
+		// Sans courbe, départ et arrivée progressifs : tangentes nulles aux deux bouts.
+		Curve = NewObject<UCurveFloat>(this);
+		const FKeyHandle Start = Curve->FloatCurve.AddKey(0.f, 0.f);
+		const FKeyHandle End = Curve->FloatCurve.AddKey(1.f, 1.f);
+		for (const FKeyHandle& Handle : { Start, End })
+		{
+			Curve->FloatCurve.SetKeyInterpMode(Handle, RCIM_Cubic);
+			Curve->FloatCurve.SetKeyTangentMode(Handle, RCTM_User);
+			FRichCurveKey& Key = Curve->FloatCurve.GetKey(Handle);
+			Key.ArriveTangent = 0.f;
+			Key.LeaveTangent = 0.f;
+		}
+	}
+	FOnTimelineFloat Update;
+	Update.BindDynamic(this, &ASFElevator::OnMoveUpdate);
+	FOnTimelineEvent Finished;
+	Finished.BindDynamic(this, &ASFElevator::OnMoveFinished);
+	MoveTimeline->AddInterpFloat(Curve, Update);
+	MoveTimeline->SetTimelineFinishedFunc(Finished);
+	MoveTimeline->SetTimelineLength(1.f);
+	MoveTimeline->SetLooping(false);
 }
 
-/** Event : fait avancer le mouvement de l'ascenseur. */
+/** Event : compte les lingots qui refroidissent quand l'ascenseur est à l'arrêt. */
 void ASFElevator::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (Move.Direction == 0)
+	if (!bMoving)
 	{
 		CountCooledIngots();
-		return;
 	}
-	const bool bFinished = Move.Advance(DeltaSeconds, MoveLength);
-	const float Alpha = MoveCurve.GetRichCurveConst()->Eval(Move.Time);
-	SetActorLocation(FMath::Lerp(InitLocation, FVector(0.f, 0.f, 20.f), Alpha));
-	if (!bFinished)
+}
+
+/** Event : avance l'ascenseur selon la progression du trajet. */
+void ASFElevator::OnMoveUpdate(float Alpha)
+{
+	FVector Location = GetActorLocation();
+	Location.Z = FMath::Lerp(MoveStartZ, MoveTargetZ, Alpha);
+	SetActorLocation(Location);
+}
+
+/** Event : le trajet est terminé. */
+void ASFElevator::OnMoveFinished()
+{
+	FVector Location = GetActorLocation();
+	Location.Z = MoveTargetZ;
+	SetActorLocation(Location);
+	bMoving = false;
+	if (bSellOnArrival)
 	{
-		return;
-	}
-	if (bMechanicArmed)
-	{
-		bMechanicArmed = false;
-		ElevatorMechanic();
+		bSellOnArrival = false;
+		// Le retour relance la lecture : on attend la fin de l'image en cours pour ne pas la relancer depuis son propre événement.
+		GetWorldTimerManager().SetTimerForNextTick(this, &ASFElevator::ElevatorMechanic);
 	}
 	else
 	{
@@ -113,6 +150,11 @@ void ASFElevator::OnBoxEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* O
 	{
 		return;
 	}
+	// Pendant un trajet le chargement est attaché : il ne sort pas vraiment de la zone.
+	if (bMoving && Riders.Contains(Item))
+	{
+		return;
+	}
 	HotIngots.Remove(Cast<ASFIngotBase>(Item));
 	if (ItemsInElevator.Contains(Item))
 	{
@@ -121,25 +163,68 @@ void ASFElevator::OnBoxEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* O
 	}
 }
 
-/** Event : monte l'ascenseur avec le chargement présent. */
-void ASFElevator::ElevatorUp()
+/** Vrai si l'ascenseur est à l'arrêt à cette altitude. */
+bool ASFElevator::IsStoppedAt(float Height, float Tolerance) const
 {
-	UGameplayStatics::PlaySound2D(this, MoveSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-	TArray<AActor*> Cargo;
-	GetOverlappingActors(Cargo, ASFItemBase::StaticClass());
-	bool bSomethingToSell = false;
-	for (AActor* Actor : Cargo)
+	return !bMoving && FMath::Abs(GetActorLocation().Z - Height) <= Tolerance;
+}
+
+/** Vrai si au moins un objet est prêt à être vendu. */
+bool ASFElevator::HasItemsToSell() const
+{
+	for (const ASFItemBase* Item : ItemsInElevator)
 	{
-		ASFItemBase* Item = Cast<ASFItemBase>(Actor);
-		if (Item && ItemsInElevator.Contains(Item))
+		if (IsValid(Item))
 		{
-			bSomethingToSell = true;
+			return true;
 		}
 	}
-	if (!bSomethingToSell)
+	return false;
+}
+
+/** Appelle l'ascenseur à cette altitude. */
+bool ASFElevator::CallToHeight(float Height)
+{
+	if (bMoving || IsStoppedAt(Height))
 	{
-		return;
+		return false;
 	}
+	StartMove(Height, false);
+	return true;
+}
+
+/** Envoie l'ascenseur vendre son chargement. */
+bool ASFElevator::SendToSell()
+{
+	if (bMoving || !HasItemsToSell())
+	{
+		return false;
+	}
+	ReturnZ = GetActorLocation().Z;
+	StartMove(SellHeight, true);
+	return true;
+}
+
+/** Lance un trajet vers cette altitude. */
+void ASFElevator::StartMove(float TargetHeight, bool bSell)
+{
+	UGameplayStatics::PlaySound2D(this, MoveSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
+	AttachCargo();
+	MoveStartZ = GetActorLocation().Z;
+	MoveTargetZ = TargetHeight;
+	const float Duration = FMath::Max(FMath::Abs(TargetHeight - MoveStartZ) / FMath::Max(MoveSpeed, 1.f), MinMoveDuration);
+	bSellOnArrival = bSell;
+	bMoving = true;
+	// La lecture va de 0 à 1 en une seconde à vitesse normale : on la ralentit pour qu'elle dure Duration.
+	MoveTimeline->SetPlayRate(1.f / Duration);
+	MoveTimeline->PlayFromStart();
+}
+
+/** Attache le chargement à l'ascenseur pour le trajet. */
+void ASFElevator::AttachCargo()
+{
+	TArray<AActor*> Cargo;
+	GetOverlappingActors(Cargo, ASFItemBase::StaticClass());
 	for (AActor* Actor : Cargo)
 	{
 		ASFItemBase* Item = Cast<ASFItemBase>(Actor);
@@ -154,23 +239,11 @@ void ASFElevator::ElevatorUp()
 			Mesh->SetSimulatePhysics(false);
 		}
 		Item->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
-		if (bRider)
-		{
-			Riders.AddUnique(Ingot);
-		}
+		Riders.AddUnique(Item);
 	}
-	Move.Play();
-	bMechanicArmed = true;
 }
 
-/** Event : redescend l'ascenseur. */
-void ASFElevator::ElevatorDown()
-{
-	UGameplayStatics::PlaySound2D(this, MoveSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-	Move.Reverse();
-}
-
-/** Vend le chargement et redescend. */
+/** Vend le chargement puis ramène l'ascenseur à son étage. */
 void ASFElevator::ElevatorMechanic()
 {
 	TArray<TObjectPtr<ASFItemBase>> ToSell = ItemsInElevator;
@@ -194,11 +267,10 @@ void ASFElevator::ElevatorMechanic()
 			}
 		}
 		UGameplayStatics::PlaySound2D(this, MoneySound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
+		Riders.Remove(Item);
 		Item->Destroy();
 	}
-	CountMineral = 0;
-	OnComboFinished.Broadcast();
-	ElevatorDown();
+	StartMove(ReturnZ, false);
 }
 
 /** Compte les lingots qui ont refroidi dans l'ascenseur. */
@@ -218,18 +290,18 @@ void ASFElevator::CountCooledIngots()
 	}
 }
 
-/** Rend leur physique aux lingots chauds qui ont fait l'aller-retour. */
+/** Rend leur physique aux objets qui ont fait le trajet. */
 void ASFElevator::ReleaseRiders()
 {
-	for (const TWeakObjectPtr<ASFIngotBase>& Rider : Riders)
+	for (const TWeakObjectPtr<ASFItemBase>& Rider : Riders)
 	{
-		if (ASFIngotBase* Ingot = Rider.Get())
+		if (ASFItemBase* Item = Rider.Get())
 		{
-			Ingot->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-			if (UStaticMeshComponent* Mesh = Ingot->GetItemMeshComponent())
+			Item->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+			if (UStaticMeshComponent* Mesh = Item->GetItemMeshComponent())
 			{
 				Mesh->SetSimulatePhysics(true);
-				// Sans cela, le corps garde la vitesse de la descente et traverse le wagonnet.
+				// Sans cela, le corps garde la vitesse du trajet et traverse le wagonnet.
 				Mesh->SetPhysicsLinearVelocity(FVector::ZeroVector);
 				Mesh->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 			}
@@ -238,13 +310,7 @@ void ASFElevator::ReleaseRiders()
 	Riders.Empty();
 }
 
-/** Renvoie le temps restant avant le départ de l'ascenseur. */
-float ASFElevator::GetComboTimeRemaining() const
-{
-	return GetWorldTimerManager().GetTimerRemaining(MineralTimerHandle);
-}
-
-/** Ajoute un minerai ou un lingot refroidi au combo et relance le minuteur. */
+/** Ajoute un minerai ou un lingot refroidi au chargement. */
 void ASFElevator::ItemAdded(ASFItemBase* Item)
 {
 	if (ItemsInElevator.Contains(Item))
@@ -252,25 +318,11 @@ void ASFElevator::ItemAdded(ASFItemBase* Item)
 		return;
 	}
 	ItemsInElevator.Add(Item);
-	CountMineral = ItemsInElevator.Num();
 	UGameplayStatics::PlaySound2D(this, SuccessSound, 1.f, 1.f, 0.f, nullptr, nullptr, true);
-	if (CountMineral == 1)
-	{
-		OnComboStarted.Broadcast();
-	}
-	OnComboChanged.Broadcast(CountMineral);
-	TimerComboMaxWithMineral = TimerComboMax / (1.f + TimerComboCoeffDiminution * (CountMineral - 1));
-	GetWorldTimerManager().SetTimer(MineralTimerHandle, this, &ASFElevator::ElevatorUp, TimerComboMaxWithMineral, false);
 }
 
-/** Retire un objet du combo. */
+/** Retire un objet du chargement. */
 void ASFElevator::ItemRemoved(ASFItemBase* Item)
 {
 	ItemsInElevator.RemoveSingle(Item);
-	CountMineral = ItemsInElevator.Num();
-	if (CountMineral <= 0)
-	{
-		OnComboFinished.Broadcast();
-	}
-	OnComboChanged.Broadcast(CountMineral);
 }

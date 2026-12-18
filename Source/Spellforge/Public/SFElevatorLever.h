@@ -5,6 +5,7 @@
 #include "SFBuildBase.h"
 #include "SFElevatorLever.generated.h"
 
+class ASFElevator;
 class USoundAttenuation;
 class USoundBase;
 
@@ -14,11 +15,16 @@ class SPELLFORGE_API ASFElevatorLever : public ASFBuildBase
 	GENERATED_BODY()
 
 public:
+	/** Décalage vertical entre ce levier et la hauteur où l'ascenseur s'arrête quand on l'appelle. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lever")
 	float CallPositionOffset = 0.f;
 
+	/**
+	 * Ascenseur commandé. Si l'ascenseur est à l'étage du levier, le levier l'envoie vendre son chargement ;
+	 * sinon il l'appelle à cet étage.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lever")
-	TObjectPtr<AActor> Elevator;
+	TObjectPtr<ASFElevator> Elevator;
 
 	/** Inclinaison du manche au repos (pitch). */
 	UPROPERTY(EditAnywhere, Category = "Lever")
@@ -57,12 +63,6 @@ private:
 	/** Manche animé, composant « LeverHandle » du Blueprint. */
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> LeverArm;
-
-	UPROPERTY(Transient)
-	FVector CurrentLocSelf = FVector::ZeroVector;
-
-	UPROPERTY(Transient)
-	FVector CurrentLocElevator = FVector::ZeroVector;
 
 	/** Temps écoulé depuis que le levier a été tiré, négatif au repos. */
 	float PullElapsed = -1.f;

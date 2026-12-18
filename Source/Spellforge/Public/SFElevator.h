@@ -3,10 +3,8 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "SFTypes.h"
 #include "Curves/CurveFloat.h"
 #include "Engine/HitResult.h"
-#include "Engine/TimerHandle.h"
 #include "SFElevator.generated.h"
 
 class AActor;
@@ -14,13 +12,11 @@ class UMaterialInterface;
 class UPrimitiveComponent;
 class USoundBase;
 class UStaticMesh;
+class UTimelineComponent;
 
 class ASFIngotBase;
 class ASFItemBase;
 class USFGameInstance;
-
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSFOnComboChanged, int32, ComboCount);
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSFOnComboEvent);
 
 UCLASS()
 class SPELLFORGE_API ASFElevator : public AActor
@@ -31,33 +27,28 @@ public:
 	/** Active le Tick. */
 	ASFElevator();
 
-	/** Durée du combo avec un seul minerai. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator")
-	float TimerComboMax = 0.f;
-
-	/** Réduction de la durée par minerai supplémentaire. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator")
-	float TimerComboCoeffDiminution = 0.f;
-
-	/** Durée du combo en cours. */
-	UPROPERTY(Transient, BlueprintReadOnly, Category = "Elevator")
-	float TimerComboMaxWithMineral = 0.f;
-
-	/** Nombre de minerais dans l'ascenseur. */
-	UPROPERTY(Transient, BlueprintReadOnly, Category = "Elevator")
-	int32 CountMineral = 0;
-
 	/** Hauteur d'élévation (non utilisée par le Blueprint d'origine). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator")
 	float HeightElevation = 0.f;
 
-	/** Courbe de montée. */
+	/**
+	 * Courbe du trajet : le temps va de 0 à 1 et la valeur de 0 (départ) à 1 (arrivée).
+	 * Vide : démarrage et arrêt progressifs.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Elevator")
-	FRuntimeFloatCurve MoveCurve;
+	TObjectPtr<UCurveFloat> MoveEaseCurve;
 
-	/** Durée de la montée. */
-	UPROPERTY(EditAnywhere, Category = "Elevator")
-	float MoveLength = 1.f;
+	/** Vitesse moyenne de l'ascenseur, en cm par seconde : elle fixe la durée du trajet. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator", meta = (ClampMin = "1"))
+	float MoveSpeed = 300.f;
+
+	/** Durée minimale d'un trajet, en secondes, même sur une courte distance. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator", meta = (ClampMin = "0.1"))
+	float MinMoveDuration = 1.5f;
+
+	/** Altitude (Z) où l'ascenseur monte vendre son chargement : au-dessus de tous les étages. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator")
+	float SellHeight = 3000.f;
 
 	/** Décalage de départ de la chaîne. */
 	UPROPERTY(EditAnywhere, Category = "Elevator|Chain")
@@ -95,29 +86,25 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Elevator|Audio")
 	TObjectPtr<USoundBase> MoneySound;
 
-	/** Le nombre de minerais a changé. */
-	UPROPERTY(BlueprintAssignable)
-	FSFOnComboChanged OnComboChanged;
+	/** Vrai tant que l'ascenseur est en mouvement. */
+	UFUNCTION(BlueprintPure, Category = "Elevator")
+	bool IsMoving() const { return bMoving; }
 
-	/** Un combo commence. */
-	UPROPERTY(BlueprintAssignable)
-	FSFOnComboEvent OnComboStarted;
+	/** Vrai si l'ascenseur est à l'arrêt à cette altitude (à Tolerance près). */
+	UFUNCTION(BlueprintPure, Category = "Elevator")
+	bool IsStoppedAt(float Height, float Tolerance = 10.f) const;
 
-	/** Le combo est terminé. */
-	UPROPERTY(BlueprintAssignable)
-	FSFOnComboEvent OnComboFinished;
+	/** Vrai si au moins un objet est prêt à être vendu. */
+	UFUNCTION(BlueprintPure, Category = "Elevator")
+	bool HasItemsToSell() const;
 
-	/** Renvoie le temps restant avant le départ de l'ascenseur. */
+	/** Appelle l'ascenseur à cette altitude. Renvoie faux s'il est déjà en mouvement ou déjà là. */
 	UFUNCTION(BlueprintCallable, Category = "Elevator")
-	float GetComboTimeRemaining() const;
+	bool CallToHeight(float Height);
 
-	/** Event : monte l'ascenseur avec les minerais présents. */
+	/** Envoie l'ascenseur vendre son chargement, puis il revient à son étage. Faux s'il bouge ou s'il est vide. */
 	UFUNCTION(BlueprintCallable, Category = "Elevator")
-	void ElevatorUp();
-
-	/** Event : redescend l'ascenseur. */
-	UFUNCTION(BlueprintCallable, Category = "Elevator")
-	void ElevatorDown();
+	bool SendToSell();
 
 	/** Event : construit la chaîne. */
 	virtual void OnConstruction(const FTransform& Transform) override;
@@ -130,19 +117,25 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	/** Vend le chargement et redescend. */
+	/** Lance un trajet vers cette altitude ; Action dit quoi faire à l'arrivée. */
+	void StartMove(float TargetHeight, bool bSellOnArrival);
+
+	/** Vend le chargement puis ramène l'ascenseur à son étage. */
 	void ElevatorMechanic();
 
-	/** Ajoute un minerai ou un lingot refroidi au combo et relance le minuteur. */
+	/** Ajoute un minerai ou un lingot refroidi au chargement. */
 	void ItemAdded(ASFItemBase* Item);
 
-	/** Retire un objet du combo. */
+	/** Retire un objet du chargement. */
 	void ItemRemoved(ASFItemBase* Item);
 
 	/** Compte les lingots qui ont refroidi dans l'ascenseur. */
 	void CountCooledIngots();
 
-	/** Rend leur physique aux lingots chauds qui ont fait l'aller-retour. */
+	/** Attache le chargement (objets comptés et lingots chauds) à l'ascenseur pour le trajet. */
+	void AttachCargo();
+
+	/** Rend leur physique aux objets attachés pour le trajet. */
 	void ReleaseRiders();
 
 	/** Event : un minerai ou un lingot entre dans l'ascenseur. */
@@ -155,25 +148,36 @@ private:
 	void OnBoxEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex);
 
-	/** Minerais et lingots comptés dans le combo. */
+	/** Minerais et lingots prêts à être vendus. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ASFItemBase>> ItemsInElevator;
 
 	/** Lingots posés dans l'ascenseur mais encore chauds. */
 	TArray<TWeakObjectPtr<ASFIngotBase>> HotIngots;
 
-	/** Lingots chauds attachés à l'ascenseur le temps du trajet. */
-	TArray<TWeakObjectPtr<ASFIngotBase>> Riders;
+	/** Objets attachés à l'ascenseur le temps du trajet. */
+	TArray<TWeakObjectPtr<ASFItemBase>> Riders;
 
-	/** Position de départ. */
-	FVector InitLocation = FVector::ZeroVector;
+	/** Lecture du trajet : de 0 à 1 sur la durée du trajet, la courbe donne la progression. */
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UTimelineComponent> MoveTimeline;
 
-	/** Minuteur du combo. */
-	FTimerHandle MineralTimerHandle;
+	/** Event : avance l'ascenseur selon la progression du trajet (0 à 1). */
+	UFUNCTION()
+	void OnMoveUpdate(float Alpha);
 
-	/** Lecture de la montée. */
-	FSFTimeline Move;
+	/** Event : le trajet est terminé. */
+	UFUNCTION()
+	void OnMoveFinished();
 
-	/** Vrai tant que la vente doit se faire à la fin de la montée. */
-	bool bMechanicArmed = false;
+	/** Altitude de départ et d'arrivée du trajet en cours. */
+	float MoveStartZ = 0.f;
+	float MoveTargetZ = 0.f;
+	bool bMoving = false;
+
+	/** Vrai si le trajet en cours monte vendre le chargement. */
+	bool bSellOnArrival = false;
+
+	/** Altitude de l'étage d'où l'ascenseur est parti vendre : il y revient après la vente. */
+	float ReturnZ = 0.f;
 };

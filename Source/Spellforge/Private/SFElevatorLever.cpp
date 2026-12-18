@@ -3,15 +3,14 @@
 
 #include "SFElevatorLever.h"
 #include "SFComponentUtils.h"
+#include "SFElevator.h"
 #include "Components/SceneComponent.h"
 #include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
 
 void ASFElevatorLever::BeginPlay()
 {
 	Super::BeginPlay();
 	LeverArm = SFFindComponent<USceneComponent>(this, TEXT("LeverHandle"));
-	CurrentLocSelf = GetActorLocation();
 }
 
 /** Event : anime le manche, tiré d'un coup sec puis ramené lentement. */
@@ -44,18 +43,22 @@ void ASFElevatorLever::Tick(float DeltaSeconds)
 	LeverArm->SetRelativeRotation(FRotator(FMath::Lerp(RestPitch, PulledPitch, Alpha), 0.f, 0.f));
 }
 
+/** Event : appelle l'ascenseur à cet étage, ou l'envoie vendre s'il y est déjà. */
 void ASFElevatorLever::ToggleOnOff()
 {
 	// Le levier doit être revenu au repos avant d'être tiré à nouveau.
-	if (PullElapsed >= 0.f)
+	if (PullElapsed >= 0.f || !Elevator)
+	{
+		return;
+	}
+	const float CallHeight = GetActorLocation().Z + CallPositionOffset;
+	// Un levier ne fait rien tant que l'ascenseur est en route.
+	const bool bAccepted = Elevator->IsStoppedAt(CallHeight) ? Elevator->SendToSell() : Elevator->CallToHeight(CallHeight);
+	if (!bAccepted)
 	{
 		return;
 	}
 	PullElapsed = 0.f;
 	UGameplayStatics::PlaySoundAtLocation(this, PullSound, GetActorLocation(), FRotator::ZeroRotator, 0.8f, 1.f, 0.f,
 		SoundAttenuation);
-
-	UKismetSystemLibrary::PrintString(this, TEXT("Call Elevator!"));
-	CurrentLocElevator = Elevator->GetActorLocation();
-	Elevator->SetActorLocation(FVector(CurrentLocElevator.X, CurrentLocElevator.Y, CurrentLocSelf.Z + CallPositionOffset));
 }
