@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/DataTable.h"
 #include "GameFramework/Actor.h"
 #include "Templates/SubclassOf.h"
 #include "SFDepositV2.generated.h"
@@ -104,6 +105,16 @@ public:
 	/** Atténuation du son. */
 	UPROPERTY(EditAnywhere, Category = "Deposit|Audio")
 	TObjectPtr<USoundAttenuation> PopAttenuation;
+
+	/** Ligne de DT_Deposits qui règle rendement, couches, pureté, brillance et meshes. Vide : les valeurs du Blueprint s'appliquent. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Deposit|Data", meta = (RowType = "/Script/Spellforge.SFDepositData"))
+	FDataTableRowHandle DepositData;
+
+	/** Recopie la ligne de données choisie dans les propriétés du gisement. */
+	void ApplyDepositData();
+
+	/** Event : données appliquées et couche extérieure affichée à la construction. */
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	/** Event : dégâts reçus de la pioche ou de la foreuse. */
 	virtual float TakeDamage(float DamageAmount, const FDamageEvent& DamageEvent, AController* EventInstigator,

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/DataTable.h"
 #include "SFItemBase.h"
 #include "Templates/SubclassOf.h"
 #include "SFMineralBase.generated.h"
@@ -85,6 +86,13 @@ public:
 	/** Pureté de 0 à 10. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Mineral")
 	int32 Purity = 0;
+
+	/** Ligne de DT_Minerals qui règle valeur, poids, durabilité et fusion. Vide : les valeurs du Blueprint s'appliquent. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mineral|Data", meta = (RowType = "/Script/Spellforge.SFMineralData"))
+	FDataTableRowHandle MineralData;
+
+	/** Recopie la ligne de données choisie dans les propriétés du minerai. */
+	void ApplyMineralData();
 
 	/** Règle les valeurs données à l'apparition (avant FinishSpawning). */
 	void InitSpawn(float InValue, float InHP, bool bInMeltable, float InWeight, float InFriction, float InSurvival,

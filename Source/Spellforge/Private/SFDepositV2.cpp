@@ -3,12 +3,58 @@
 #include "SFComponentUtils.h"
 #include "SFDepositDebris.h"
 #include "SFMineralBase.h"
+#include "SFMineralData.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
 #include "Engine/StaticMesh.h"
+
+/** Event : données appliquées et couche extérieure affichée à la construction. */
+void ASFDepositV2::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+	ApplyDepositData();
+	if (!DepositData.IsNull() && MeshOuter)
+	{
+		if (UStaticMeshComponent* Mesh = SFFindComponent<UStaticMeshComponent>(this, TEXT("Mesh")))
+		{
+			Mesh->SetStaticMesh(MeshOuter);
+		}
+	}
+}
+
+/** Recopie la ligne de données choisie dans les propriétés du gisement. */
+void ASFDepositV2::ApplyDepositData()
+{
+	const FSFDepositData* Row = DepositData.GetRow<FSFDepositData>(TEXT("ASFDepositV2::ApplyDepositData"));
+	if (!Row)
+	{
+		return;
+	}
+	if (Row->MineralClass)
+	{
+		MineralClass = Row->MineralClass;
+	}
+	TotalHP = Row->TotalHP;
+	GeodeEveryHP = Row->GeodeEveryHP;
+	RespawnDelay = Row->RespawnDelay;
+	EjectSpeed = Row->EjectSpeed;
+	OuterLayerMinPercent = Row->OuterLayerMinPercent;
+	IntermediateLayerMinPercent = Row->IntermediateLayerMinPercent;
+	PurityOuter = Row->PurityOuter;
+	PurityIntermediate = Row->PurityIntermediate;
+	PurityCore = Row->PurityCore;
+	PurityJitter = Row->PurityJitter;
+	PickaxeShinyChance = Row->PickaxeShinyChance;
+	DrillShinyChance = Row->DrillShinyChance;
+	DebrisCount = Row->DebrisCount;
+	MeshOuter = Row->MeshOuter;
+	MeshIntermediate = Row->MeshIntermediate;
+	MeshCore = Row->MeshCore;
+	DebrisMeshes = Row->DebrisMeshes;
+}
 
 /** Event : remet les points de vie au total. */
 void ASFDepositV2::BeginPlay()

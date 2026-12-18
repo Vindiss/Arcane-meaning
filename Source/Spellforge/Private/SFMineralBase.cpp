@@ -1,6 +1,7 @@
 #include "SFMineralBase.h"
 #include "SFComponentUtils.h"
 #include "SFIngotBase.h"
+#include "SFMineralData.h"
 #include "SFSmeltingDamage.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -96,11 +97,31 @@ float ASFMineralBase::TakeDamage(float DamageAmount, const FDamageEvent& DamageE
 	return Actual;
 }
 
-/** Event : apparence mise à jour à la construction. */
+/** Event : données et apparence mises à jour à la construction. */
 void ASFMineralBase::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	ApplyMineralData();
 	UpdateGeodeVisuals();
+}
+
+/** Recopie la ligne de données choisie dans les propriétés du minerai. */
+void ASFMineralBase::ApplyMineralData()
+{
+	const FSFMineralData* Row = MineralData.GetRow<FSFMineralData>(TEXT("ASFMineralBase::ApplyMineralData"));
+	if (!Row)
+	{
+		return;
+	}
+	Value = Row->Value;
+	Weight = Row->Weight;
+	Friction = Row->Friction;
+	bBreakable = Row->bBreakable;
+	HP = Row->HP;
+	bFriable = Row->bFriable;
+	SurvivalTime = Row->SurvivalTime;
+	bMeltable = Row->bMeltable;
+	MeltingPoint = Row->MeltingPoint;
 }
 
 /** Applique pureté et brillance aux matériaux. */
