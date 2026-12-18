@@ -37,6 +37,7 @@ void ASFElevator::OnConstruction(const FTransform& Transform)
 			Link->SetMaterial(Slot, ChainMaterials[Slot]);
 		}
 		Link->SetCollisionProfileName(ChainCollisionProfile);
+		Link->SetCastShadow(bChainCastShadow);
 		Link->SetupAttachment(GetRootComponent());
 		Link->SetRelativeLocation(Location);
 		Link->RegisterComponent();

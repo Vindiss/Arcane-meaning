@@ -75,6 +75,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Elevator|Chain")
 	FName ChainCollisionProfile = TEXT("BlockAllDynamic");
 
+	/** Faux : les maillons de la chaîne ne projettent pas d'ombre. */
+	UPROPERTY(EditAnywhere, Category = "Elevator|Chain")
+	bool bChainCastShadow = false;
+
 	/** Son de succès (minerai ajouté). */
 	UPROPERTY(EditAnywhere, Category = "Elevator|Audio")
 	TObjectPtr<USoundBase> SuccessSound;
