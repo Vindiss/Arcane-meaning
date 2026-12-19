@@ -106,7 +106,7 @@ void ASFShopSlot::SpawnSphere()
 		return;
 	}
 	// Création différée : l'article est renseigné avant que la sphère ne démarre.
-	const FTransform Transform(GetActorRotation(), GetActorLocation() + FVector(0.f, 0.f, 20.f));
+	const FTransform Transform(GetActorRotation(), GetActorLocation() + FVector(0.f, 0.f, SpawnHeightOffset));
 	ASFShopSphere* Sphere = GetWorld()->SpawnActorDeferred<ASFShopSphere>(SphereClass, Transform, this, nullptr,
 		ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 	if (!Sphere)
@@ -115,6 +115,7 @@ void ASFShopSlot::SpawnSphere()
 	}
 	Sphere->InitSphere(ItemClass, Price, bPotion, UpgradeId, MiniatureMesh);
 	Sphere->FinishSpawning(Transform);
+	Sphere->PinToShelf(Transform); // Elle reste posée sur l'étagère jusqu'à ce que le joueur la prenne.
 	CurrentSphere = Sphere;
 }
 

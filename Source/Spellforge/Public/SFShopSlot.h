@@ -62,6 +62,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot")
 	TSubclassOf<ASFShopSphere> SphereClass;
 
+	/** Hauteur d'apparition de la sphère au-dessus de l'emplacement (cm) : son centre, posée sur l'étagère. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot")
+	float SpawnHeightOffset = 20.f;
+
 	/** Délai avant qu'une nouvelle sphère remplace celle que le joueur a prise (s). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot", meta = (ClampMin = "0.1"))
 	float RespawnDelay = 1.5f;

@@ -57,6 +57,36 @@ void ASFShopSphere::InitSphere(TSubclassOf<AActor> InItemClass, int32 InPrice, b
 	}
 }
 
+/** Épingle la sphère sur l'étagère : pas de gravité, vitesses annulées, position mémorisée. */
+void ASFShopSphere::PinToShelf(const FTransform& Home)
+{
+	ShelfHome = Home;
+	bPinnedOnShelf = true;
+	if (UStaticMeshComponent* Body = GetItemMeshComponent())
+	{
+		Body->SetEnableGravity(false);
+		// Sans contact avec le décor : l'étagère ne la repousse plus (pas de tremblement).
+		// Le tracé de visée (canal Visibility) reste actif : le joueur peut toujours la viser.
+		Body->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Ignore);
+		Body->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Ignore);
+		Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
+}
+
+/** Fin de l'épinglage : la sphère retrouve la gravité et obéit de nouveau à la physique. */
+void ASFShopSphere::UnpinFromShelf()
+{
+	bPinnedOnShelf = false;
+	if (UStaticMeshComponent* Body = GetItemMeshComponent())
+	{
+		Body->SetEnableGravity(true);
+		Body->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+		Body->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Block);
+		Body->WakeAllRigidBodies();
+	}
+}
+
 /** Applique le matériau selon l'état payé ou non. */
 void ASFShopSphere::RefreshMaterial()
 {
@@ -206,6 +236,31 @@ void ASFShopSphere::VanishUnpaid(bool bWithLightning)
 void ASFShopSphere::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// Sphère sur l'étagère : elle reste en place tant que le joueur ne l'a pas saisie
+	// (sans cela elle roule, est vue comme « prise » par l'emplacement et une autre apparaît).
+	if (bPinnedOnShelf)
+	{
+		if (IsHeldByPlayer())
+		{
+			UnpinFromShelf();
+		}
+		else
+		{
+			if (UStaticMeshComponent* Body = GetItemMeshComponent())
+			{
+				Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+				Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+				if (!Body->GetComponentLocation().Equals(ShelfHome.GetLocation(), 0.5f))
+				{
+					Body->SetWorldLocationAndRotation(ShelfHome.GetLocation(), ShelfHome.GetRotation(), false, nullptr,
+						ETeleportType::TeleportPhysics);
+				}
+			}
+			UnpaidElapsed = 0.f; // Une sphère d'étagère ne s'évapore jamais.
+			return;
+		}
+	}
 
 	if (bBreakArmed)
 	{

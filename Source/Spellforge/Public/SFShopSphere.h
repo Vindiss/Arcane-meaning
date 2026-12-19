@@ -106,6 +106,10 @@ public:
 	/** Signale que la sphère est (ou n'est plus) dans le cercle magique : elle ne s'évapore pas tant qu'elle y est. */
 	void SetInPurchaseZone(bool bInZone);
 
+	/** Maintient la sphère immobile sur son étagère (sans gravité, sans roulis) jusqu'à ce que le joueur la saisisse. */
+	UFUNCTION(BlueprintCallable, Category = "Shop")
+	void PinToShelf(const FTransform& Home);
+
 	/** Event : lancée par le joueur ; arme le bris si la force atteint le seuil. */
 	virtual void ThrowObject(float ThrowForce) override;
 
@@ -149,4 +153,13 @@ private:
 
 	/** Évite de traiter deux fois la destruction de la sphère. */
 	bool bConsumed = false;
+
+	/** Vrai tant que la sphère est posée sur l'étagère et n'a pas encore été saisie. */
+	bool bPinnedOnShelf = false;
+
+	/** Position et orientation de la sphère sur l'étagère. */
+	FTransform ShelfHome;
+
+	/** Fin de l'épinglage : rend la gravité à la sphère (elle vient d'être saisie ou déplacée). */
+	void UnpinFromShelf();
 };
