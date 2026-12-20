@@ -1,32 +1,154 @@
 #include "SFShopOreHopper.h"
 #include "Engine/GameInstance.h"
+#include "EngineUtils.h"
 #include "SFCharacter.h"
 #include "SFMineralBase.h"
+#include "SFShopSlot.h"
 #include "SFShopSubsystem.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/WidgetComponent.h"
+#include "GameFramework/RotatingMovementComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
+#include "TimerManager.h"
 
-/** Crée le meuble (mesh à renseigner) et le volume de livraison de l'entonnoir. */
+/** Crée le chaudron (mesh à renseigner), la boule, l'écran UI et le volume de livraison. */
 ASFShopOreHopper::ASFShopOreHopper()
 {
+	// Le Tick ne tourne que tant que la boule doit clignoter.
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false;
+
 	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
 	RootComponent = Body;
 
+	// Liquide violet dans l'ouverture du chaudron (dessus à 88,5 cm), en rotation continue.
+	Liquid = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Liquid"));
+	Liquid->SetupAttachment(Body);
+	Liquid->SetRelativeLocation(FVector(0.f, 0.f, 88.5f));
+	Liquid->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Liquid->SetCastShadow(false);
+
+	// Rotation autour de l'axe vertical : le yaw d'Unreal est horaire vu de dessus, donc négatif = sens inverse des aiguilles.
+	LiquidSpin = CreateDefaultSubobject<URotatingMovementComponent>(TEXT("LiquidSpin"));
+	LiquidSpin->SetUpdatedComponent(Liquid);
+	LiquidSpin->RotationRate = FRotator(0.f, -40.f, 0.f);
+
+	// Boule au sommet du panneau (positions par défaut du mesh SM_Kit_OreCauldron, réglables dans le Blueprint).
+	Orb = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Orb"));
+	Orb->SetupAttachment(Body);
+	Orb->SetRelativeLocation(FVector(0.f, -89.f, 222.f));
+	Orb->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Écran du panneau : 130 x 80 cm, incliné comme le panneau (8 degrés vers l'arrière), face au joueur (+Y).
+	ScreenWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("ScreenWidget"));
+	ScreenWidget->SetupAttachment(Body);
+	ScreenWidget->SetRelativeLocation(FVector(0.f, -79.2f, 155.4f));
+	ScreenWidget->SetRelativeRotation(FRotator(8.f, 90.f, 0.f));
+	ScreenWidget->SetRelativeScale3D(FVector(0.1f));
+	ScreenWidget->SetWidgetSpace(EWidgetSpace::World);
+	ScreenWidget->SetDrawSize(FVector2D(1300.f, 800.f));
+	ScreenWidget->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	// Volume de livraison dans l'ouverture du chaudron (rayon utile environ 58 cm, bord à 92 cm).
 	DeliveryVolume = CreateDefaultSubobject<UBoxComponent>(TEXT("DeliveryVolume"));
 	DeliveryVolume->SetupAttachment(Body);
-	DeliveryVolume->SetBoxExtent(FVector(40.f, 40.f, 20.f));
-	DeliveryVolume->SetRelativeLocation(FVector(0.f, 0.f, 85.f));
+	DeliveryVolume->SetBoxExtent(FVector(50.f, 50.f, 25.f));
+	DeliveryVolume->SetRelativeLocation(FVector(0.f, 0.f, 95.f));
 	DeliveryVolume->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
 	DeliveryVolume->SetGenerateOverlapEvents(true);
 }
 
-/** Event : branche la détection des minerais dans l'entonnoir. */
+/** Event : branche la détection des minerais, crée le matériau de la boule et écoute les déblocages. */
 void ASFShopOreHopper::BeginPlay()
 {
 	Super::BeginPlay();
 	DeliveryVolume->OnComponentBeginOverlap.AddUniqueDynamic(this, &ASFShopOreHopper::OnDeliveryBeginOverlap);
+
+	// Matériau dynamique de la boule, pour piloter son émission sans toucher au chaudron.
+	if (Orb && Orb->GetStaticMesh())
+	{
+		OrbMaterial = Orb->CreateAndSetMaterialInstanceDynamic(OrbMaterialIndex);
+	}
+	ApplyOrbIntensity(OrbIdleIntensity);
+
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (USFShopSubsystem* Shop = GI->GetSubsystem<USFShopSubsystem>())
+		{
+			Shop->OnSlotUnlocked.AddUniqueDynamic(this, &ASFShopOreHopper::OnSlotUnlockedHandler);
+		}
+	}
+	// Les emplacements lisent leur état mémorisé dans leur propre BeginPlay : premier calcul légèrement différé.
+	GetWorldTimerManager().SetTimer(InitialRefreshTimer, this, &ASFShopOreHopper::RefreshUnlockableState, 0.3f, false);
+}
+
+/** Event : se désabonne des déblocages. */
+void ASFShopOreHopper::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(InitialRefreshTimer);
+	if (UGameInstance* GI = GetGameInstance())
+	{
+		if (USFShopSubsystem* Shop = GI->GetSubsystem<USFShopSubsystem>())
+		{
+			Shop->OnSlotUnlocked.RemoveDynamic(this, &ASFShopOreHopper::OnSlotUnlockedHandler);
+		}
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+/** Event : fait clignoter la boule tant que des articles sont à débloquer. */
+void ASFShopOreHopper::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Pulse = 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * OrbPulseSpeed);
+	ApplyOrbIntensity(FMath::Lerp(OrbMinIntensity, OrbMaxIntensity, Pulse));
+}
+
+/** Event : un article vient d'être débloqué ; recalcule l'état de la boule. */
+void ASFShopOreHopper::OnSlotUnlockedHandler(FName SlotId)
+{
+	RefreshUnlockableState();
+}
+
+/** Recompte les emplacements encore verrouillés et met à jour le clignotement. */
+void ASFShopOreHopper::RefreshUnlockableState()
+{
+	bool bAnyLocked = false;
+	for (TActorIterator<ASFShopSlot> It(GetWorld()); It; ++It)
+	{
+		// Un emplacement sans objectif est disponible dès le départ : il ne compte pas.
+		if (!It->IsUnlocked() && !It->ObjectiveOreType.IsNone())
+		{
+			bAnyLocked = true;
+			break;
+		}
+	}
+	const bool bChanged = !bStateInitialized || bAnyLocked != bHasLockedSlots;
+	bHasLockedSlots = bAnyLocked;
+	bStateInitialized = true;
+
+	// Clignote seulement s'il reste quelque chose à débloquer, sinon lueur fixe et faible.
+	SetActorTickEnabled(bHasLockedSlots);
+	if (!bHasLockedSlots)
+	{
+		ApplyOrbIntensity(OrbIdleIntensity);
+	}
+	if (bChanged)
+	{
+		OnUnlockableStateChanged(bHasLockedSlots);
+	}
+}
+
+/** Applique une intensité d'émission à la boule. */
+void ASFShopOreHopper::ApplyOrbIntensity(float Intensity)
+{
+	if (OrbMaterial)
+	{
+		OrbMaterial->SetVectorParameterValue(OrbEmissiveParameter, OrbColor * Intensity);
+	}
 }
 
 /** Event : un objet entre dans l'entonnoir ; un minerai est compté puis avalé. */
