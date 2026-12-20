@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Templates/SubclassOf.h"
+#include "SFShopObjectiveTypes.h"
 #include "SFShopSlot.generated.h"
 
 class ASFShopSphere;
@@ -50,11 +51,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot|Potion")
 	FName UpgradeId;
 
-	/** Type de minerai à livrer pour débloquer l'article (vide : disponible dès le départ). */
+	/** Exigences de l'objectif qui débloque l'article (vide : voir ObjectiveOreType ; sinon disponible dès le départ). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot|Unlock")
+	TArray<FSFShopRequirement> Requirements;
+
+	/** Raccourci d'une seule exigence, utilisé seulement si Requirements est vide : type de minerai (vide : aucun objectif). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot|Unlock")
 	FName ObjectiveOreType;
 
-	/** Quantité cumulée de ce minerai à livrer à la trémie. */
+	/** Raccourci d'une seule exigence : quantité de géodes à livrer (sans pureté minimale). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot|Unlock", meta = (ClampMin = "1"))
 	int32 ObjectiveQuantity = 1;
 
@@ -86,21 +91,26 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Slot")
 	bool IsUnlocked() const { return bUnlocked; }
 
+	/** Exigences effectives de l'objectif : Requirements, sinon l'exigence unique du raccourci, sinon aucune. */
+	UFUNCTION(BlueprintPure, Category = "Slot")
+	TArray<FSFShopRequirement> GetEffectiveRequirements() const;
+
+	/** Vrai si un objectif de livraison est nécessaire pour débloquer l'article. */
+	UFUNCTION(BlueprintPure, Category = "Slot")
+	bool HasObjective() const;
+
+	/** Objectif atteint : débloque l'article avec fumée et son (appelé par la trémie). */
+	UFUNCTION(BlueprintCallable, Category = "Slot")
+	void CompleteObjective();
+
 	/** Event : fournit une nouvelle sphère quand le joueur a pris la précédente. */
 	virtual void Tick(float DeltaSeconds) override;
 
 protected:
-	/** Event : lit l'état mémorisé et écoute les livraisons de minerais. */
+	/** Event : lit l'état mémorisé (le déblocage par objectif est piloté par la trémie). */
 	virtual void BeginPlay() override;
 
-	/** Event : se désabonne des livraisons. */
-	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
-
 private:
-	/** Event : des minerais ont été livrés ; débloque l'article si l'objectif est atteint. */
-	UFUNCTION()
-	void OnOreDelivered(FName OreType, int32 TotalForType);
-
 	/** Débloque l'article : affiche le présentoir et fait apparaître la sphère (fumée et son si demandé). */
 	void Unlock(bool bAnimate);
 

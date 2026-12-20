@@ -3,6 +3,7 @@
 #include "EngineUtils.h"
 #include "SFCharacter.h"
 #include "SFMineralBase.h"
+#include "SFShopOreScreenWidget.h"
 #include "SFShopSlot.h"
 #include "SFShopSubsystem.h"
 #include "Components/BoxComponent.h"
@@ -28,6 +29,9 @@ ASFShopOreHopper::ASFShopOreHopper()
 	Liquid = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Liquid"));
 	Liquid->SetupAttachment(Body);
 	Liquid->SetRelativeLocation(FVector(0.f, 0.f, 88.5f));
+	// Le disque (rayon 58 cm) est réduit pour tenir dans le bol (rayon intérieur environ 52 cm jusqu'à 52 cm de haut) ;
+	// la hauteur du liquide se règle avec la position Z relative du composant (entre 52 et 90 cm).
+	Liquid->SetRelativeScale3D(FVector(0.9f, 0.9f, 1.f));
 	Liquid->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Liquid->SetCastShadow(false);
 
@@ -83,6 +87,19 @@ void ASFShopOreHopper::BeginPlay()
 	}
 	// Les emplacements lisent leur état mémorisé dans leur propre BeginPlay : premier calcul légèrement différé.
 	GetWorldTimerManager().SetTimer(InitialRefreshTimer, this, &ASFShopOreHopper::RefreshUnlockableState, 0.3f, false);
+	LinkScreenWidget();
+	// Le widget peut n'exister qu'un peu plus tard : seconde tentative après le premier calcul.
+	FTimerHandle LinkTimer;
+	GetWorldTimerManager().SetTimer(LinkTimer, this, &ASFShopOreHopper::LinkScreenWidget, 0.4f, false);
+}
+
+/** Relie le widget de l'écran à ce chaudron (le widget est créé par le composant ; on réessaie tant qu'il n'existe pas). */
+void ASFShopOreHopper::LinkScreenWidget()
+{
+	if (USFShopOreScreenWidget* Screen = ScreenWidget ? Cast<USFShopOreScreenWidget>(ScreenWidget->GetWidget()) : nullptr)
+	{
+		Screen->SetHopper(this);
+	}
 }
 
 /** Event : se désabonne des déblocages. */
@@ -113,24 +130,60 @@ void ASFShopOreHopper::OnSlotUnlockedHandler(FName SlotId)
 	RefreshUnlockableState();
 }
 
-/** Recompte les emplacements encore verrouillés et met à jour le clignotement. */
-void ASFShopOreHopper::RefreshUnlockableState()
+/** Emplacement dont l'objectif est en cours (le premier non débloqué de la liste), ou nul s'il n'en reste aucun. */
+ASFShopSlot* ASFShopOreHopper::GetCurrentObjective() const
 {
-	bool bAnyLocked = false;
-	for (TActorIterator<ASFShopSlot> It(GetWorld()); It; ++It)
+	for (ASFShopSlot* Slot : Objectives)
 	{
-		// Un emplacement sans objectif est disponible dès le départ : il ne compte pas.
-		if (!It->IsUnlocked() && !It->ObjectiveOreType.IsNone())
+		if (Slot && Slot->HasObjective() && !Slot->IsUnlocked())
 		{
-			bAnyLocked = true;
-			break;
+			return Slot;
 		}
 	}
+	return nullptr;
+}
+
+/** Lignes à afficher à l'écran : les exigences de l'objectif en cours avec leur progression. */
+TArray<FSFShopObjectiveEntry> ASFShopOreHopper::GetCurrentEntries() const
+{
+	TArray<FSFShopObjectiveEntry> Result;
+	const ASFShopSlot* Current = GetCurrentObjective();
+	const UGameInstance* GI = GetGameInstance();
+	const USFShopSubsystem* Shop = GI ? GI->GetSubsystem<USFShopSubsystem>() : nullptr;
+	if (!Current)
+	{
+		return Result;
+	}
+	const TArray<FSFShopRequirement> Reqs = Current->GetEffectiveRequirements();
+	for (int32 i = 0; i < Reqs.Num(); ++i)
+	{
+		FSFShopObjectiveEntry Entry;
+		Entry.SlotId = Current->SlotId;
+		Entry.ItemName = Current->ItemName;
+		Entry.OreType = Reqs[i].OreType;
+		Entry.MinPurity = Reqs[i].MinPurity;
+		Entry.Required = Reqs[i].Quantity;
+		Entry.Delivered = Shop ? Shop->GetRequirementProgress(Current->SlotId, i) : 0;
+		Entry.bUnlocked = false;
+		Result.Add(Entry);
+	}
+	// Les lignes terminées passent en bas de la liste (tri stable : l'ordre d'origine est conservé dans chaque groupe).
+	Result.StableSort([](const FSFShopObjectiveEntry& A, const FSFShopObjectiveEntry& B)
+	{
+		return (A.Delivered >= A.Required ? 1 : 0) < (B.Delivered >= B.Required ? 1 : 0);
+	});
+	return Result;
+}
+
+/** Cherche l'objectif en cours, met à jour le clignotement et prévient l'écran. */
+void ASFShopOreHopper::RefreshUnlockableState()
+{
+	const bool bAnyLocked = GetCurrentObjective() != nullptr;
 	const bool bChanged = !bStateInitialized || bAnyLocked != bHasLockedSlots;
 	bHasLockedSlots = bAnyLocked;
 	bStateInitialized = true;
 
-	// Clignote seulement s'il reste quelque chose à débloquer, sinon lueur fixe et faible.
+	// Clignote seulement s'il reste un objectif, sinon lueur fixe et faible.
 	SetActorTickEnabled(bHasLockedSlots);
 	if (!bHasLockedSlots)
 	{
@@ -140,6 +193,7 @@ void ASFShopOreHopper::RefreshUnlockableState()
 	{
 		OnUnlockableStateChanged(bHasLockedSlots);
 	}
+	OnObjectiveChanged.Broadcast();
 }
 
 /** Applique une intensité d'émission à la boule. */
@@ -167,8 +221,32 @@ void ASFShopOreHopper::OnDeliveryBeginOverlap(UPrimitiveComponent* OverlappedCom
 	}
 	// Sans type renseigné, le nom de la classe sert de type de minerai.
 	const FName OreType = Ore->OreType.IsNone() ? Ore->GetClass()->GetFName() : Ore->OreType;
+	const int32 Purity = Ore->Purity;
 
-	// Le joueur ne doit pas garder en main un minerai que la trémie avale.
+	// Seul l'objectif en cours compte ; une géode qui n'y sert à rien (mauvais type, trop pure peu, ou quota plein) reste là.
+	ASFShopSlot* Current = GetCurrentObjective();
+	if (!Current)
+	{
+		OnOreRejected(Ore);
+		return;
+	}
+	const TArray<FSFShopRequirement> Reqs = Current->GetEffectiveRequirements();
+	TArray<int32> Useful;
+	for (int32 i = 0; i < Reqs.Num(); ++i)
+	{
+		if (Reqs[i].OreType == OreType && Purity >= Reqs[i].MinPurity
+			&& Shop->GetRequirementProgress(Current->SlotId, i) < Reqs[i].Quantity)
+		{
+			Useful.Add(i);
+		}
+	}
+	if (Useful.IsEmpty())
+	{
+		OnOreRejected(Ore);
+		return;
+	}
+
+	// Le joueur ne doit pas garder en main un minerai que le chaudron avale.
 	ASFCharacter* Player = Cast<ASFCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (Player && Player->GrabbedActor == Ore)
 	{
@@ -180,6 +258,21 @@ void ASFShopOreHopper::OnDeliveryBeginOverlap(UPrimitiveComponent* OverlappedCom
 	}
 	UGameplayStatics::PlaySoundAtLocation(this, SwallowSound, Ore->GetActorLocation());
 	Ore->Destroy();
-	// Le total cumulé est persistant ; il peut débloquer des articles.
-	Shop->RegisterDelivery(OreType, 1);
+
+	// La géode compte pour toutes les exigences qu'elle satisfait encore.
+	for (const int32 Index : Useful)
+	{
+		Shop->AddRequirementProgress(Current->SlotId, Index, 1, Reqs[Index].Quantity);
+	}
+	// Objectif terminé quand toutes ses exigences sont remplies : l'article apparaît, le suivant s'ouvre.
+	bool bComplete = true;
+	for (int32 i = 0; i < Reqs.Num(); ++i)
+	{
+		bComplete &= Shop->GetRequirementProgress(Current->SlotId, i) >= Reqs[i].Quantity;
+	}
+	if (bComplete)
+	{
+		Current->CompleteObjective();
+	}
+	RefreshUnlockableState();
 }

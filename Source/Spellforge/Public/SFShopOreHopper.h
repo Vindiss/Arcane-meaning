@@ -4,17 +4,22 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "SFShopObjectiveTypes.h"
 #include "SFShopOreHopper.generated.h"
 
 class UBoxComponent;
 class UMaterialInstanceDynamic;
 class UNiagaraSystem;
+class ASFShopSlot;
 class UPrimitiveComponent;
 class URotatingMovementComponent;
 class USoundBase;
 class UStaticMeshComponent;
 class UWidgetComponent;
 struct FHitResult;
+
+/** Diffusé quand l'objectif en cours ou sa progression change (l'écran se met à jour). */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSFOnHopperObjectiveChanged);
 
 UCLASS()
 class SPELLFORGE_API ASFShopOreHopper : public AActor
@@ -32,6 +37,26 @@ public:
 	/** Son joué quand un minerai est avalé. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hopper")
 	TObjectPtr<USoundBase> SwallowSound;
+
+	/** Objectifs de cette boutique, dans l'ordre : un seul est en cours à la fois, le suivant s'ouvre quand le précédent est terminé. */
+	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Hopper|Objectives")
+	TArray<TObjectPtr<ASFShopSlot>> Objectives;
+
+	/** L'objectif en cours ou sa progression vient de changer. */
+	UPROPERTY(BlueprintAssignable, Category = "Hopper|Objectives")
+	FSFOnHopperObjectiveChanged OnObjectiveChanged;
+
+	/** Emplacement dont l'objectif est en cours (le premier non débloqué de la liste), ou nul s'il n'en reste aucun. */
+	UFUNCTION(BlueprintPure, Category = "Hopper|Objectives")
+	ASFShopSlot* GetCurrentObjective() const;
+
+	/** Lignes à afficher à l'écran : les exigences de l'objectif en cours avec leur progression. */
+	UFUNCTION(BlueprintCallable, Category = "Hopper|Objectives")
+	TArray<FSFShopObjectiveEntry> GetCurrentEntries() const;
+
+	/** Effet visuel/sonore : une géode ne compte pas pour l'objectif en cours et reste dans le chaudron (aucune logique ici). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Hopper|Effects")
+	void OnOreRejected(AActor* Ore);
 
 	/** Couleur d'émission de la boule (multipliée par l'intensité du clignotement). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Orb")
@@ -61,7 +86,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Orb", meta = (ClampMin = "0"))
 	int32 OrbMaterialIndex = 0;
 
-	/** Vrai tant qu'au moins un article de la boutique reste à débloquer (la boule clignote). */
+	/** Vrai tant qu'un objectif reste à accomplir (la boule clignote). */
 	UFUNCTION(BlueprintPure, Category = "Hopper")
 	bool HasLockedSlots() const { return bHasLockedSlots; }
 
@@ -85,12 +110,15 @@ private:
 	void OnDeliveryBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
-	/** Event : un article vient d'être débloqué ; recalcule l'état de la boule. */
+	/** Event : un article vient d'être débloqué ; passe à l'objectif suivant et recalcule la boule. */
 	UFUNCTION()
 	void OnSlotUnlockedHandler(FName SlotId);
 
-	/** Recompte les emplacements encore verrouillés et met à jour le clignotement. */
+	/** Cherche l'objectif en cours, met à jour le clignotement et prévient l'écran. */
 	void RefreshUnlockableState();
+
+	/** Relie le widget de l'écran à ce chaudron. */
+	void LinkScreenWidget();
 
 	/** Applique une intensité d'émission à la boule. */
 	void ApplyOrbIntensity(float Intensity);

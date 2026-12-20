@@ -1,22 +1,27 @@
 #include "SFShopSubsystem.h"
 
-/** Ajoute des minerais livrés au total cumulé du type, puis prévient les emplacements. */
-void USFShopSubsystem::RegisterDelivery(FName OreType, int32 Amount)
+/** Quantité déjà livrée pour l'exigence (numéro Index) de l'objectif de cet emplacement. */
+int32 USFShopSubsystem::GetRequirementProgress(FName SlotId, int32 Index) const
 {
-	if (Amount <= 0)
-	{
-		return;
-	}
-	int32& Total = Delivered.FindOrAdd(OreType);
-	Total += Amount;
-	OnOreDelivered.Broadcast(OreType, Total);
+	const TArray<int32>* Progress = RequirementProgress.Find(SlotId);
+	return (Progress && Progress->IsValidIndex(Index)) ? (*Progress)[Index] : 0;
 }
 
-/** Total cumulé de minerais livrés pour ce type. */
-int32 USFShopSubsystem::GetDelivered(FName OreType) const
+/** Ajoute des géodes livrées à une exigence (plafonnée à Max), mémorise et prévient les écouteurs ; renvoie le total. */
+int32 USFShopSubsystem::AddRequirementProgress(FName SlotId, int32 Index, int32 Amount, int32 Max)
 {
-	const int32* Total = Delivered.Find(OreType);
-	return Total ? *Total : 0;
+	if (Index < 0 || Amount <= 0)
+	{
+		return GetRequirementProgress(SlotId, Index);
+	}
+	TArray<int32>& Progress = RequirementProgress.FindOrAdd(SlotId);
+	if (Progress.Num() <= Index)
+	{
+		Progress.SetNumZeroed(Index + 1);
+	}
+	Progress[Index] = FMath::Min(Progress[Index] + Amount, FMath::Max(Max, 0));
+	OnObjectiveProgress.Broadcast(SlotId);
+	return Progress[Index];
 }
 
 /** Vrai si l'emplacement a déjà été débloqué. */

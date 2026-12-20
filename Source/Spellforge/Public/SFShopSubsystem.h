@@ -11,8 +11,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSFOnShopSlotUnlocked, FName, SlotId
 /** Diffusé quand une potion (amélioration à achat unique) vient d'être achetée. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSFOnShopUpgradeBought, FName, UpgradeId);
 
-/** Diffusé quand des minerais sont livrés à la trémie ; donne le total cumulé de ce type. */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FSFOnShopOreDelivered, FName, OreType, int32, TotalForType);
+/** Diffusé quand la progression d'un objectif change (livraison comptée) ; donne l'emplacement concerné. */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FSFOnShopObjectiveProgress, FName, SlotId);
 
 UCLASS()
 class SPELLFORGE_API USFShopSubsystem : public UGameInstanceSubsystem
@@ -28,17 +28,17 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Shop")
 	FSFOnShopUpgradeBought OnUpgradeBought;
 
-	/** Des minerais viennent d'être livrés à la trémie. */
+	/** La progression d'un objectif vient de changer. */
 	UPROPERTY(BlueprintAssignable, Category = "Shop")
-	FSFOnShopOreDelivered OnOreDelivered;
+	FSFOnShopObjectiveProgress OnObjectiveProgress;
 
-	/** Ajoute des minerais livrés au total cumulé du type, puis prévient les emplacements. */
-	UFUNCTION(BlueprintCallable, Category = "Shop")
-	void RegisterDelivery(FName OreType, int32 Amount = 1);
-
-	/** Total cumulé de minerais livrés pour ce type. */
+	/** Quantité déjà livrée pour l'exigence (numéro Index) de l'objectif de cet emplacement. */
 	UFUNCTION(BlueprintPure, Category = "Shop")
-	int32 GetDelivered(FName OreType) const;
+	int32 GetRequirementProgress(FName SlotId, int32 Index) const;
+
+	/** Ajoute des géodes livrées à une exigence (plafonnée à Max), mémorise et prévient les écouteurs ; renvoie le total. */
+	UFUNCTION(BlueprintCallable, Category = "Shop")
+	int32 AddRequirementProgress(FName SlotId, int32 Index, int32 Amount, int32 Max);
 
 	/** Vrai si l'emplacement a déjà été débloqué. */
 	UFUNCTION(BlueprintPure, Category = "Shop")
@@ -57,8 +57,8 @@ public:
 	void MarkUpgradeBought(FName UpgradeId);
 
 private:
-	/** Total cumulé de minerais livrés, par type. */
-	TMap<FName, int32> Delivered;
+	/** Progression des objectifs : pour chaque emplacement, la quantité livrée par exigence. */
+	TMap<FName, TArray<int32>> RequirementProgress;
 
 	/** Emplacements déjà débloqués. */
 	TSet<FName> UnlockedSlots;

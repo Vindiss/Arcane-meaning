@@ -22,7 +22,7 @@ ASFShopSlot::ASFShopSlot()
 	SphereClass = ASFShopSphere::StaticClass();
 }
 
-/** Event : lit l'état mémorisé et écoute les livraisons de minerais. */
+/** Event : lit l'état mémorisé (le déblocage par objectif est piloté par la trémie). */
 void ASFShopSlot::BeginPlay()
 {
 	Super::BeginPlay();
@@ -31,33 +31,42 @@ void ASFShopSlot::BeginPlay()
 	{
 		return;
 	}
-	Shop->OnOreDelivered.AddUniqueDynamic(this, &ASFShopSlot::OnOreDelivered);
-
 	// Sans objectif, ou déjà débloqué avant, l'article est là d'emblée (sans fumée).
-	if (ObjectiveOreType.IsNone() || Shop->IsSlotUnlocked(SlotId)
-		|| Shop->GetDelivered(ObjectiveOreType) >= ObjectiveQuantity)
+	if (!HasObjective() || Shop->IsSlotUnlocked(SlotId))
 	{
 		Unlock(false);
 	}
 }
 
-/** Event : se désabonne des livraisons. */
-void ASFShopSlot::EndPlay(const EEndPlayReason::Type EndPlayReason)
+/** Exigences effectives de l'objectif : Requirements, sinon l'exigence unique du raccourci, sinon aucune. */
+TArray<FSFShopRequirement> ASFShopSlot::GetEffectiveRequirements() const
 {
-	if (const UGameInstance* Game = GetGameInstance())
+	if (Requirements.Num() > 0)
 	{
-		if (USFShopSubsystem* Shop = Game->GetSubsystem<USFShopSubsystem>())
-		{
-			Shop->OnOreDelivered.RemoveDynamic(this, &ASFShopSlot::OnOreDelivered);
-		}
+		return Requirements;
 	}
-	Super::EndPlay(EndPlayReason);
+	TArray<FSFShopRequirement> Single;
+	if (!ObjectiveOreType.IsNone())
+	{
+		FSFShopRequirement Req;
+		Req.OreType = ObjectiveOreType;
+		Req.Quantity = FMath::Max(ObjectiveQuantity, 1);
+		Req.MinPurity = 0;
+		Single.Add(Req);
+	}
+	return Single;
 }
 
-/** Event : des minerais ont été livrés ; débloque l'article si l'objectif est atteint. */
-void ASFShopSlot::OnOreDelivered(FName OreType, int32 TotalForType)
+/** Vrai si un objectif de livraison est nécessaire pour débloquer l'article. */
+bool ASFShopSlot::HasObjective() const
 {
-	if (!bUnlocked && OreType == ObjectiveOreType && TotalForType >= ObjectiveQuantity)
+	return Requirements.Num() > 0 || !ObjectiveOreType.IsNone();
+}
+
+/** Objectif atteint : débloque l'article avec fumée et son (appelé par la trémie). */
+void ASFShopSlot::CompleteObjective()
+{
+	if (!bUnlocked)
 	{
 		Unlock(true);
 	}

@@ -1,89 +1,80 @@
 #include "SFShopOreScreenWidget.h"
-#include "EngineUtils.h"
-#include "Engine/GameInstance.h"
+#include "SFShopOreEntryWidget.h"
+#include "SFShopOreHopper.h"
 #include "SFShopSlot.h"
-#include "SFShopSubsystem.h"
+#include "Components/ScrollBox.h"
+#include "Components/ScrollBoxSlot.h"
+#include "Components/TextBlock.h"
 
-/** Rassemble les objectifs de tous les emplacements de la boutique, triés par type de minerai puis quantité. */
-TArray<FSFShopObjectiveEntry> USFShopOreScreenWidget::GetObjectiveEntries() const
+/** Relie l'écran au chaudron qui l'affiche ; affiche aussitôt l'objectif en cours. */
+void USFShopOreScreenWidget::SetHopper(ASFShopOreHopper* InHopper)
 {
-	TArray<FSFShopObjectiveEntry> Result;
-	UWorld* World = GetWorld();
-	if (!World)
+	if (ASFShopOreHopper* Old = Hopper.Get())
 	{
-		return Result;
+		Old->OnObjectiveChanged.RemoveDynamic(this, &USFShopOreScreenWidget::HandleObjectiveChanged);
 	}
-	USFShopSubsystem* Shop = World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<USFShopSubsystem>() : nullptr;
-	for (TActorIterator<ASFShopSlot> It(World); It; ++It)
+	Hopper = InHopper;
+	if (InHopper)
 	{
-		// Un emplacement sans objectif est disponible dès le départ : pas de ligne.
-		if (It->ObjectiveOreType.IsNone())
-		{
-			continue;
-		}
-		FSFShopObjectiveEntry Entry;
-		Entry.SlotId = It->SlotId;
-		Entry.ItemName = It->ItemName;
-		Entry.OreType = It->ObjectiveOreType;
-		Entry.Required = It->ObjectiveQuantity;
-		Entry.Delivered = Shop ? Shop->GetDelivered(It->ObjectiveOreType) : 0;
-		Entry.bUnlocked = It->IsUnlocked();
-		Result.Add(Entry);
-	}
-	Result.Sort([](const FSFShopObjectiveEntry& A, const FSFShopObjectiveEntry& B)
-	{
-		if (A.OreType != B.OreType)
-		{
-			return A.OreType.LexicalLess(B.OreType);
-		}
-		return A.Required < B.Required;
-	});
-	return Result;
-}
-
-/** Event : affiche la liste et écoute les livraisons et déblocages. */
-void USFShopOreScreenWidget::NativeConstruct()
-{
-	Super::NativeConstruct();
-	if (UGameInstance* GI = GetGameInstance())
-	{
-		if (USFShopSubsystem* Shop = GI->GetSubsystem<USFShopSubsystem>())
-		{
-			Shop->OnOreDelivered.AddUniqueDynamic(this, &USFShopOreScreenWidget::HandleOreDelivered);
-			Shop->OnSlotUnlocked.AddUniqueDynamic(this, &USFShopOreScreenWidget::HandleSlotUnlocked);
-		}
+		InHopper->OnObjectiveChanged.AddUniqueDynamic(this, &USFShopOreScreenWidget::HandleObjectiveChanged);
 	}
 	Refresh();
 }
 
-/** Event : se désabonne des livraisons et déblocages. */
+/** Event : se désabonne du chaudron. */
 void USFShopOreScreenWidget::NativeDestruct()
 {
-	if (UGameInstance* GI = GetGameInstance())
+	if (ASFShopOreHopper* Old = Hopper.Get())
 	{
-		if (USFShopSubsystem* Shop = GI->GetSubsystem<USFShopSubsystem>())
-		{
-			Shop->OnOreDelivered.RemoveDynamic(this, &USFShopOreScreenWidget::HandleOreDelivered);
-			Shop->OnSlotUnlocked.RemoveDynamic(this, &USFShopOreScreenWidget::HandleSlotUnlocked);
-		}
+		Old->OnObjectiveChanged.RemoveDynamic(this, &USFShopOreScreenWidget::HandleObjectiveChanged);
 	}
 	Super::NativeDestruct();
 }
 
-/** Event : des minerais viennent d'être livrés. */
-void USFShopOreScreenWidget::HandleOreDelivered(FName OreType, int32 TotalForType)
+/** Event : l'objectif ou sa progression a changé. */
+void USFShopOreScreenWidget::HandleObjectiveChanged()
 {
 	Refresh();
 }
 
-/** Event : un article vient d'être débloqué. */
-void USFShopOreScreenWidget::HandleSlotUnlocked(FName SlotId)
+/** Fait défiler la liste (pixels, positif vers le bas). */
+void USFShopOreScreenWidget::ScrollList(float Delta)
 {
-	Refresh();
+	if (EntryList)
+	{
+		EntryList->SetScrollOffset(FMath::Max(0.f, EntryList->GetScrollOffset() + Delta));
+	}
 }
 
-/** Recalcule la liste et prévient le Blueprint. */
+/** Recrée les lignes dans la ScrollBox et prévient le Blueprint. */
 void USFShopOreScreenWidget::Refresh()
 {
-	OnEntriesRefreshed(GetObjectiveEntries());
+	const ASFShopOreHopper* Owner = Hopper.Get();
+	const TArray<FSFShopObjectiveEntry> Entries = Owner ? Owner->GetCurrentEntries() : TArray<FSFShopObjectiveEntry>();
+
+	if (CurrentItemText)
+	{
+		const ASFShopSlot* Current = Owner ? Owner->GetCurrentObjective() : nullptr;
+		CurrentItemText->SetText(Current ? Current->ItemName : AllDoneText);
+	}
+	if (EntryList && EntryWidgetClass)
+	{
+		// La position de défilement est conservée malgré la reconstruction des lignes.
+		const float Offset = EntryList->GetScrollOffset();
+		EntryList->ClearChildren();
+		for (const FSFShopObjectiveEntry& Entry : Entries)
+		{
+			if (USFShopOreEntryWidget* Row = CreateWidget<USFShopOreEntryWidget>(this, EntryWidgetClass))
+			{
+				Row->SetEntry(Entry);
+				// Espace vertical entre deux lignes pour qu'elles ne se chevauchent pas.
+				if (UScrollBoxSlot* RowSlot = Cast<UScrollBoxSlot>(EntryList->AddChild(Row)))
+				{
+					RowSlot->SetPadding(FMargin(0.f, 0.f, 0.f, RowSpacing));
+				}
+			}
+		}
+		EntryList->SetScrollOffset(Offset);
+	}
+	OnEntriesRefreshed(Entries);
 }
