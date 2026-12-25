@@ -1,4 +1,5 @@
 #include "SFMagicShop.h"
+#include "SFSettingsSubsystem.h"
 #include "SFCharacter.h"
 #include "SFComponentUtils.h"
 #include "Components/CapsuleComponent.h"
@@ -118,7 +119,9 @@ void ASFMagicShop::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const APlayerController* Controller = UGameplayStatics::GetPlayerController(this, 0);
-	if (bPlayerInRange && Controller && Controller->WasInputKeyJustPressed(EKeys::F))
+	const USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this);
+	const FKey ActivateKey = Settings ? Settings->GetKey(SFKey::Activate) : EKeys::F;
+	if (bPlayerInRange && Controller && Controller->WasInputKeyJustPressed(ActivateKey))
 	{
 		bUnlocked = true;
 		bPlayerInRange = false;

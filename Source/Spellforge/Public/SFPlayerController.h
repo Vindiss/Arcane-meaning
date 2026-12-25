@@ -38,4 +38,12 @@ protected:
 private:
 	/** Vrai si l'interface tactile doit être utilisée. */
 	bool ShouldUseTouchControls() const;
+
+private:
+	/** Installe le contexte d'entrée avec les touches choisies par le joueur. */
+	void ApplyKeyBindings();
+
+	/** Copie du contexte d'entrée actuellement active. */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> ActiveMappingContext;
 };

@@ -1,4 +1,5 @@
 #include "SFHudWidget.h"
+#include "SFSettingsSubsystem.h"
 #include "SFBuildBase.h"
 #include "SFCharacter.h"
 #include "SFDynamite.h"
@@ -67,8 +68,10 @@ void USFHudWidget::UpdateKeyHints()
 	}
 	if (Player->bPrecisionMode)
 	{
-		Text->SetText(NSLOCTEXT("SpellForge", "PrecisionHints",
-			"[RMB] Select building    [R] Rotate    [LMB] Place    [A] Clear selection    [B] Exit precision"));
+		const FText Precision = NSLOCTEXT("SpellForge", "PrecisionHints",
+			"[RMB] Select building    [R] Rotate    [LMB] Place    [A] Clear selection    [B] Exit precision");
+		const USFSettingsSubsystem* Keys = USFSettingsSubsystem::Get(this);
+		Text->SetText(Keys ? FText::FromString(Keys->FormatKeyHints(Precision.ToString())) : Precision);
 		Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
 		return;
 	}
@@ -123,7 +126,8 @@ void USFHudWidget::UpdateKeyHints()
 	{
 		Hint = TEXT("[F] Call Elevator");
 	}
-	Text->SetText(FText::FromString(Hint));
+	const USFSettingsSubsystem* Keys = USFSettingsSubsystem::Get(this);
+	Text->SetText(FText::FromString(Keys ? Keys->FormatKeyHints(Hint) : Hint));
 	Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 

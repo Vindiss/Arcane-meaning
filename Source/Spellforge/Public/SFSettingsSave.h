@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "InputCoreTypes.h"
 #include "SFSettingsSave.generated.h"
 
 UCLASS()
@@ -38,4 +39,8 @@ public:
 	/** Réduction des effets visuels. */
 	UPROPERTY(SaveGame)
 	bool bReduceEffects = false;
+
+	/** Touches changées par le joueur (les autres gardent leur valeur d'origine). */
+	UPROPERTY(SaveGame)
+	TMap<FName, FKey> KeyOverrides;
 };

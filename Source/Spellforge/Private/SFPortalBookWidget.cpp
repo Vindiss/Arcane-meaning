@@ -1,4 +1,5 @@
 #include "SFPortalBookWidget.h"
+#include "SFSettingsSubsystem.h"
 #include "SFPortal.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -126,7 +127,8 @@ void USFPortalBookWidget::Build()
 			ButtonSlot->SetVerticalAlignment(VAlign_Center);
 		}
 	}
-	UVerticalBoxSlot* CloseSlot = List->AddChildToVerticalBox(MakeButton(NSLOCTEXT("SpellForge", "BookClose", "Close  [E]"), 0));
+	UVerticalBoxSlot* CloseSlot = List->AddChildToVerticalBox(MakeButton(FText::FromString(USFSettingsSubsystem::Get(this)
+		? USFSettingsSubsystem::Get(this)->FormatKeyHints(TEXT("Close  [E]")) : FString(TEXT("Close  [E]"))), 0));
 	CloseSlot->SetPadding(FMargin(0.f, 16.f, 0.f, 0.f));
 	CloseSlot->SetHorizontalAlignment(HAlign_Center);
 }
@@ -152,7 +154,8 @@ void USFPortalBookWidget::Close()
 
 FReply USFPortalBookWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (!InKeyEvent.IsRepeat() && (InKeyEvent.GetKey() == EKeys::E || InKeyEvent.GetKey() == EKeys::Escape))
+	if (!InKeyEvent.IsRepeat() && (InKeyEvent.GetKey() == (USFSettingsSubsystem::Get(this) ? USFSettingsSubsystem::Get(this)->GetKey(SFKey::Interact) : EKeys::E)
+		|| InKeyEvent.GetKey() == EKeys::Escape))
 	{
 		Close();
 		return FReply::Handled();

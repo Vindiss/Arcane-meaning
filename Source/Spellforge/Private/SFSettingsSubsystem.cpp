@@ -1,9 +1,13 @@
 #include "SFSettingsSubsystem.h"
+#include "Async/Async.h"
+#include "HAL/IConsoleManager.h"
+#include "Internationalization/TextLocalizationManager.h"
 #include "SFSettingsSave.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Internationalization/TextLocalizationManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetInternationalizationLibrary.h"
 #include "Sound/SoundClass.h"
@@ -47,6 +51,7 @@ void USFSettingsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		Language = Saved->Language;
 		GraphicsQuality = FMath::Clamp(Saved->GraphicsQuality, 0, 3);
 		bReduceEffects = Saved->bReduceEffects;
+		KeyOverrides = Saved->KeyOverrides;
 	}
 
 	WorldInitHandle = FWorldDelegates::OnPostWorldInitialization.AddUObject(this, &USFSettingsSubsystem::OnWorldInitialized);
@@ -110,6 +115,41 @@ void USFSettingsSubsystem::SetLanguage(const FString& Code)
 	OnSettingsChanged.Broadcast();
 }
 
+/** Change la langue sans bloquer l'image pendant la lecture de la traduction. */
+void USFSettingsSubsystem::SetLanguageAsync(const FString& Code, TFunction<void()> OnReady)
+{
+	// Le réglage d'Unreal n'est activé que le temps de ce changement.
+	IConsoleVariable* Async = IConsoleManager::Get().FindConsoleVariable(TEXT("Localization.AsyncLoadLocalizationDataOnLanguageChange"));
+	const bool bPrevious = Async && Async->GetBool();
+	if (Async)
+	{
+		Async->SetWithCurrentPriority(true);
+	}
+	Language = Code;
+	ApplyLanguage();
+	if (Async)
+	{
+		Async->SetWithCurrentPriority(bPrevious);
+	}
+
+	TWeakObjectPtr<USFSettingsSubsystem> WeakThis(this);
+	FTextLocalizationManager::Get().NotifyWhenAsyncTasksCompleted([WeakThis, OnReady = MoveTemp(OnReady)]() mutable
+	{
+		// La fin de lecture arrive sur un autre fil.
+		AsyncTask(ENamedThreads::GameThread, [WeakThis, OnReady = MoveTemp(OnReady)]()
+		{
+			if (WeakThis.IsValid())
+			{
+				WeakThis->OnSettingsChanged.Broadcast();
+			}
+			if (OnReady)
+			{
+				OnReady();
+			}
+		});
+	});
+}
+
 /** Change la qualité graphique. */
 void USFSettingsSubsystem::SetGraphicsQuality(int32 Value)
 {
@@ -164,6 +204,14 @@ void USFSettingsSubsystem::ApplyGraphics()
 void USFSettingsSubsystem::ApplyLanguage()
 {
 	UKismetInternationalizationLibrary::SetCurrentCulture(Language, true);
+
+#if WITH_EDITOR
+	// En jeu dans l'éditeur, les traductions ne sont pas chargées : on active leur aperçu.
+	if (GIsEditor)
+	{
+		FTextLocalizationManager::Get().EnableGameLocalizationPreview(Language);
+	}
+#endif
 }
 
 /** Applique le volume des sons au monde indiqué (monde courant si vide). */
@@ -214,5 +262,144 @@ void USFSettingsSubsystem::SaveSettings() const
 	Data->Language = Language;
 	Data->GraphicsQuality = GraphicsQuality;
 	Data->bReduceEffects = bReduceEffects;
+	Data->KeyOverrides = KeyOverrides;
 	UGameplayStatics::SaveGameToSlot(Data, SlotName, 0);
+}
+
+/** Liste des commandes réaffectables, dans l'ordre d'affichage. */
+const TArray<FSFKeyCommand>& USFSettingsSubsystem::GetKeyCommands()
+{
+	static const TArray<FSFKeyCommand> Commands = {
+		{ SFKey::Forward, NSLOCTEXT("SFKeys", "Forward", "Avancer"), EKeys::Z, true },
+		{ SFKey::Back, NSLOCTEXT("SFKeys", "Back", "Reculer"), EKeys::S, true },
+		{ SFKey::Left, NSLOCTEXT("SFKeys", "Left", "Aller à gauche"), EKeys::Q, true },
+		{ SFKey::Right, NSLOCTEXT("SFKeys", "Right", "Aller à droite"), EKeys::D, true },
+		{ SFKey::Jump, NSLOCTEXT("SFKeys", "Jump", "Sauter"), EKeys::SpaceBar, true },
+		{ SFKey::Sprint, NSLOCTEXT("SFKeys", "Sprint", "Courir"), EKeys::LeftShift, true },
+		{ SFKey::Use, NSLOCTEXT("SFKeys", "Use", "Utiliser / figer"), EKeys::LeftMouseButton, false },
+		{ SFKey::Grab, NSLOCTEXT("SFKeys", "Grab", "Saisir / tourner"), EKeys::RightMouseButton, false },
+		{ SFKey::Interact, NSLOCTEXT("SFKeys", "Interact", "Interagir / équiper"), EKeys::E, false },
+		{ SFKey::Drop, NSLOCTEXT("SFKeys", "Drop", "Poser / lancer"), EKeys::A, false },
+		{ SFKey::Activate, NSLOCTEXT("SFKeys", "Activate", "Activer / éteindre"), EKeys::F, false },
+		{ SFKey::Precision, NSLOCTEXT("SFKeys", "Precision", "Construction précise"), EKeys::B, false },
+		{ SFKey::Rotate, NSLOCTEXT("SFKeys", "Rotate", "Tourner la construction"), EKeys::R, false },
+		{ SFKey::Distance, NSLOCTEXT("SFKeys", "Distance", "Distance (+ molette)"), EKeys::LeftControl, false },
+		{ SFKey::Pause, NSLOCTEXT("SFKeys", "Pause", "Menu pause"), EKeys::P, false },
+	};
+	return Commands;
+}
+
+/** Touche actuellement attribuée à une commande. */
+FKey USFSettingsSubsystem::GetKey(FName Command) const
+{
+	if (const FKey* Override = KeyOverrides.Find(Command))
+	{
+		return *Override;
+	}
+	for (const FSFKeyCommand& Entry : GetKeyCommands())
+	{
+		if (Entry.Id == Command)
+		{
+			return Entry.DefaultKey;
+		}
+	}
+	return EKeys::Invalid;
+}
+
+/** Vrai si cette touche peut être attribuée. */
+bool USFSettingsSubsystem::CanBindKey(const FKey& Key)
+{
+	// Échap annule la saisie ; la molette et les axes ne sont pas des touches.
+	return Key.IsValid() && Key != EKeys::Escape && Key != EKeys::MouseScrollUp && Key != EKeys::MouseScrollDown
+		&& !Key.IsGamepadKey() && !Key.IsTouch() && !Key.IsAxis1D() && !Key.IsAxis2D() && !Key.IsAxis3D();
+}
+
+/** Attribue une touche ; la commande qui l'avait déjà reçoit l'ancienne. */
+void USFSettingsSubsystem::SetKey(FName Command, const FKey& Key)
+{
+	if (!CanBindKey(Key))
+	{
+		return;
+	}
+	const FKey Previous = GetKey(Command);
+	for (const FSFKeyCommand& Entry : GetKeyCommands())
+	{
+		if (Entry.Id != Command && GetKey(Entry.Id) == Key)
+		{
+			KeyOverrides.Add(Entry.Id, Previous);
+		}
+	}
+	KeyOverrides.Add(Command, Key);
+	OnKeysChanged.Broadcast();
+}
+
+/** Remet toutes les touches d'origine. */
+void USFSettingsSubsystem::ResetKeys()
+{
+	KeyOverrides.Empty();
+	OnKeysChanged.Broadcast();
+}
+
+/** Nom court d'une touche pour l'aide à l'écran. */
+FString USFSettingsSubsystem::GetShortKeyName(const FKey& Key)
+{
+	if (Key == EKeys::LeftMouseButton)
+	{
+		return TEXT("LMB");
+	}
+	if (Key == EKeys::RightMouseButton)
+	{
+		return TEXT("RMB");
+	}
+	return Key.GetDisplayName(false).ToString();
+}
+
+/** Remplace les repères d'un texte d'aide par les touches actuelles. */
+FString USFSettingsSubsystem::FormatKeyHints(const FString& Text) const
+{
+	const TPair<const TCHAR*, FName> Tokens[] = {
+		{ TEXT("LMB]"), SFKey::Use }, { TEXT("RMB]"), SFKey::Grab }, { TEXT("E]"), SFKey::Interact },
+		{ TEXT("A]"), SFKey::Drop }, { TEXT("F]"), SFKey::Activate }, { TEXT("B]"), SFKey::Precision },
+		{ TEXT("R]"), SFKey::Rotate } };
+	FString Result = Text;
+	// Deux passes, sinon un échange de touches serait remplacé deux fois.
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Tokens); ++Index)
+	{
+		const FString Mark = FString::Printf(TEXT("\x01%d\x02"), Index);
+		Result.ReplaceInline(*(FString(TEXT("[")) + Tokens[Index].Key), *(TEXT("[") + Mark), ESearchCase::CaseSensitive);
+		Result.ReplaceInline(*(FString(TEXT("[Hold ")) + Tokens[Index].Key), *(TEXT("[Hold ") + Mark), ESearchCase::CaseSensitive);
+	}
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Tokens); ++Index)
+	{
+		const FString Mark = FString::Printf(TEXT("\x01%d\x02"), Index);
+		Result.ReplaceInline(*Mark, *(GetShortKeyName(GetKey(Tokens[Index].Value)) + TEXT("]")), ESearchCase::CaseSensitive);
+	}
+	return Result;
+}
+
+/** Nom en français d'une touche pour l'écran Options. */
+FText USFSettingsSubsystem::GetKeyLabel(const FKey& Key)
+{
+	static const TMap<FKey, FText> Names = {
+		{ EKeys::LeftMouseButton, NSLOCTEXT("SFKeys", "LMB", "Clic gauche") },
+		{ EKeys::RightMouseButton, NSLOCTEXT("SFKeys", "RMB", "Clic droit") },
+		{ EKeys::MiddleMouseButton, NSLOCTEXT("SFKeys", "MMB", "Clic molette") },
+		{ EKeys::ThumbMouseButton, NSLOCTEXT("SFKeys", "Mouse4", "Souris 4") },
+		{ EKeys::ThumbMouseButton2, NSLOCTEXT("SFKeys", "Mouse5", "Souris 5") },
+		{ EKeys::SpaceBar, NSLOCTEXT("SFKeys", "Space", "Espace") },
+		{ EKeys::LeftShift, NSLOCTEXT("SFKeys", "LShift", "Maj gauche") },
+		{ EKeys::RightShift, NSLOCTEXT("SFKeys", "RShift", "Maj droite") },
+		{ EKeys::LeftControl, NSLOCTEXT("SFKeys", "LCtrl", "Ctrl gauche") },
+		{ EKeys::RightControl, NSLOCTEXT("SFKeys", "RCtrl", "Ctrl droit") },
+		{ EKeys::LeftAlt, NSLOCTEXT("SFKeys", "LAlt", "Alt") },
+		{ EKeys::RightAlt, NSLOCTEXT("SFKeys", "RAlt", "Alt Gr") },
+		{ EKeys::Enter, NSLOCTEXT("SFKeys", "Enter", "Entrée") },
+		{ EKeys::BackSpace, NSLOCTEXT("SFKeys", "BackSpace", "Retour arr.") },
+		{ EKeys::CapsLock, NSLOCTEXT("SFKeys", "Caps", "Verr. maj") },
+		{ EKeys::Up, NSLOCTEXT("SFKeys", "Up", "Flèche haut") },
+		{ EKeys::Down, NSLOCTEXT("SFKeys", "Down", "Flèche bas") },
+		{ EKeys::Left, NSLOCTEXT("SFKeys", "ArrowLeft", "Flèche gauche") },
+		{ EKeys::Right, NSLOCTEXT("SFKeys", "ArrowRight", "Flèche droite") } };
+	const FText* Name = Names.Find(Key);
+	return Name ? *Name : Key.GetDisplayName(false);
 }

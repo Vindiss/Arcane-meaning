@@ -1,6 +1,10 @@
 #include "SFNewGameMenuWidget.h"
+#include "SFLoadingSubsystem.h"
+#include "SFLoadingWidget.h"
 #include "SFOptionsWidget.h"
 #include "SFSettingsSubsystem.h"
+#include "SFUIFeedback.h"
+#include "SFUIFeedbackStyle.h"
 #include "Components/Button.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -37,6 +41,29 @@ void USFNewGameMenuWidget::NativeConstruct()
 	{
 		Button->OnClicked.AddUniqueDynamic(this, &USFNewGameMenuWidget::OnQuitClicked);
 	}
+	// Retours audio et visuels, puis apparition du titre et des boutons en cascade.
+	if (!Feedback)
+	{
+		Feedback = USFUIFeedback::Create(this, FeedbackStyle);
+	}
+	Feedback->Play(ESFUISound::Open);
+	Feedback->PlayIntro({ GetWidgetFromName(TEXT("TitleText")), GetWidgetFromName(TEXT("SubtitleText")),
+		GetWidgetFromName(TEXT("NouvellePartieButton")), GetWidgetFromName(TEXT("OptionsButton")),
+		GetWidgetFromName(TEXT("QuitterButton")) }, FVector2D(-90.f, 0.f));
+}
+
+/** Event : fait tourner le cercle d'invocation. */
+void USFNewGameMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (Feedback)
+	{
+		Feedback->Tick(InDeltaTime);
+	}
+	if (UWidget* Circle = GetWidgetFromName(TEXT("CercleImage")))
+	{
+		Circle->SetRenderTransformAngle(FMath::Fmod(Circle->GetRenderTransformAngle() + CircleDegreesPerSecond * InDeltaTime, 360.f));
+	}
 }
 
 /** Event : lance une nouvelle partie. */
@@ -48,13 +75,13 @@ void USFNewGameMenuWidget::OnNewGameClicked()
 		PlayerController->bShowMouseCursor = false;
 		PlayerController->SetInputMode(FInputModeGameOnly());
 	}
-	UGameplayStatics::OpenLevel(this, NewGameLevel);
+	USFLoadingSubsystem::OpenLevelWithScreen(this, NewGameLevel, LoadingScreenClass, LoadingTitle);
 }
 
 /** Event : ouvre l'écran Options. */
 void USFNewGameMenuWidget::OnOptionsClicked()
 {
-	USFOptionsWidget::Open(GetOwningPlayer(), OptionsWidgetClass);
+	USFOptionsWidget::Open(GetOwningPlayer(), OptionsWidgetClass, this);
 }
 
 /** Event : quitte le jeu. */

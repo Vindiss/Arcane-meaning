@@ -362,6 +362,12 @@ private:
 	/** Event : molette de la souris (distance ou sensibilité). */
 	void OnMouseWheel(float AxisValue);
 
+	/** Touche choisie par le joueur pour une commande. */
+	FKey GetCommandKey(FName Command) const;
+
+	/** (Re)branche les touches pause et interaction. */
+	void BindCommandKeys();
+
 	/** Event : touche P, ouvre ou ferme le menu pause. */
 	void OnPauseKey();
 

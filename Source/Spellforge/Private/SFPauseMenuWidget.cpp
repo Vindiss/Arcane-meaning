@@ -1,5 +1,9 @@
 #include "SFPauseMenuWidget.h"
+#include "SFLoadingSubsystem.h"
+#include "SFLoadingWidget.h"
 #include "SFOptionsWidget.h"
+#include "SFUIFeedback.h"
+#include "SFUIFeedbackStyle.h"
 #include "SFMineralBase.h"
 #include "Components/Button.h"
 #include "EngineUtils.h"
@@ -11,6 +15,11 @@
 void USFPauseMenuWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	if (!Feedback)
+	{
+		Feedback = USFUIFeedback::Create(this, FeedbackStyle);
+	}
+	Feedback->Play(ESFUISound::Open);
 	if (APlayerController* PlayerController = GetOwningPlayer())
 	{
 		PlayerController->SetInputMode(FInputModeUIOnly());
@@ -41,13 +50,13 @@ void USFPauseMenuWidget::NativeConstruct()
 /** Event : retourne au menu principal. */
 void USFPauseMenuWidget::OnMenuClicked()
 {
-	UGameplayStatics::OpenLevel(this, MenuLevel);
+	USFLoadingSubsystem::OpenLevelWithScreen(this, MenuLevel, LoadingScreenClass, LoadingTitle);
 }
 
 /** Event : ouvre l'écran Options. */
 void USFPauseMenuWidget::OnOptionsClicked()
 {
-	USFOptionsWidget::Open(GetOwningPlayer(), OptionsWidgetClass);
+	USFOptionsWidget::Open(GetOwningPlayer(), OptionsWidgetClass, this);
 }
 
 /** Event : quitte le jeu. */
@@ -74,5 +83,15 @@ void USFPauseMenuWidget::OnClearMineralsClicked()
 	for (TActorIterator<ASFMineralBase> It(GetWorld()); It; ++It)
 	{
 		It->Destroy();
+	}
+}
+
+/** Event : anime les boutons. */
+void USFPauseMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+	if (Feedback)
+	{
+		Feedback->Tick(InDeltaTime);
 	}
 }

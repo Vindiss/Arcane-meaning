@@ -3,6 +3,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/World.h"
+#include "SFKeyBindings.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "SFSettingsSubsystem.generated.h"
 
@@ -24,6 +25,33 @@ public:
 
 	/** Déclenché à chaque changement de réglage. */
 	FSFOnSettingsChanged OnSettingsChanged;
+
+	/** Déclenché quand une touche change. */
+	FSFOnSettingsChanged OnKeysChanged;
+
+	/** Liste des commandes réaffectables, dans l'ordre d'affichage. */
+	static const TArray<FSFKeyCommand>& GetKeyCommands();
+
+	/** Touche actuellement attribuée à une commande. */
+	FKey GetKey(FName Command) const;
+
+	/** Attribue une touche ; la commande qui l'avait déjà reçoit l'ancienne (pas de doublon). */
+	void SetKey(FName Command, const FKey& Key);
+
+	/** Vrai si cette touche peut être attribuée (clavier et boutons de souris). */
+	static bool CanBindKey(const FKey& Key);
+
+	/** Remet toutes les touches d'origine. */
+	void ResetKeys();
+
+	/** Remplace les repères « [E] », « [LMB] »... d'un texte d'aide par les touches actuelles. */
+	FString FormatKeyHints(const FString& Text) const;
+
+	/** Nom en français d'une touche pour l'écran Options. */
+	static FText GetKeyLabel(const FKey& Key);
+
+	/** Nom court d'une touche pour l'aide à l'écran. */
+	static FString GetShortKeyName(const FKey& Key);
 
 	/** Retrouve le sous-système depuis n'importe quel objet du monde. */
 	static USFSettingsSubsystem* Get(const UObject* WorldContext);
@@ -70,6 +98,9 @@ public:
 	/** Change la langue (« fr » ou « en »). */
 	void SetLanguage(const FString& Code);
 
+	/** Change la langue en lisant la traduction en arrière-plan ; OnReady est appelé sur le fil de jeu. */
+	void SetLanguageAsync(const FString& Code, TFunction<void()> OnReady);
+
 	/** Change la qualité graphique. */
 	void SetGraphicsQuality(int32 Value);
 
@@ -105,6 +136,9 @@ private:
 	FString Language = TEXT("fr");
 	int32 GraphicsQuality = 2;
 	bool bReduceEffects = false;
+
+	/** Touches changées par le joueur. */
+	TMap<FName, FKey> KeyOverrides;
 
 	/** Monde dans lequel le mixage des sons est déjà actif. */
 	TWeakObjectPtr<UWorld> MixedWorld;

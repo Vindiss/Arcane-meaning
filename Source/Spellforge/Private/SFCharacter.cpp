@@ -100,14 +100,37 @@ bool ASFCharacter::IsCameraShakeAllowed() const
 	return !Settings || !Settings->GetReduceEffects();
 }
 
+/** Touche choisie par le joueur pour une commande. */
+FKey ASFCharacter::GetCommandKey(FName Command) const
+{
+	const USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this);
+	return Settings ? Settings->GetKey(Command) : EKeys::Invalid;
+}
+
+/** (Re)branche les touches pause et interaction, hors Enhanced Input. */
+void ASFCharacter::BindCommandKeys()
+{
+	if (!InputComponent)
+	{
+		return;
+	}
+	InputComponent->KeyBindings.Reset();
+	InputComponent->BindKey(GetCommandKey(SFKey::Pause), IE_Pressed, this, &ASFCharacter::OnPauseKey);
+	InputComponent->BindKey(GetCommandKey(SFKey::Interact), IE_Pressed, this, &ASFCharacter::OnShopKey);
+}
+
 /** Branche les commandes du joueur. */
 void ASFCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
 	PlayerInputComponent->BindAxisKey(EKeys::MouseWheelAxis, this, &ASFCharacter::OnMouseWheel);
-	PlayerInputComponent->BindKey(EKeys::P, IE_Pressed, this, &ASFCharacter::OnPauseKey);
-	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &ASFCharacter::OnShopKey);
+	BindCommandKeys();
+	if (USFSettingsSubsystem* Settings = USFSettingsSubsystem::Get(this))
+	{
+		Settings->OnKeysChanged.RemoveAll(this);
+		Settings->OnKeysChanged.AddUObject(this, &ASFCharacter::BindCommandKeys);
+	}
 
 	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
 	if (!Input)
@@ -170,7 +193,7 @@ void ASFCharacter::Move(float Right, float Forward)
 void ASFCharacter::Aim(float Yaw, float Pitch)
 {
 	const APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
-	if (PlayerController && PlayerController->IsInputKeyDown(EKeys::RightMouseButton) && IsGrabbing())
+	if (PlayerController && PlayerController->IsInputKeyDown(GetCommandKey(SFKey::Grab)) && IsGrabbing())
 	{
 		RotateHeld(Yaw, Pitch, 0.f);
 		return;
@@ -298,7 +321,7 @@ void ASFCharacter::OnMouseWheel(float AxisValue)
 		return;
 	}
 	const APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
-	if (PlayerController && PlayerController->IsInputKeyDown(EKeys::LeftControl))
+	if (PlayerController && PlayerController->IsInputKeyDown(GetCommandKey(SFKey::Distance)))
 	{
 		HoldDistance = FMath::Clamp(HoldDistance + AxisValue * 40.f, 120.f, 900.f);
 	}
@@ -663,7 +686,7 @@ void ASFCharacter::ThrowChargeUpdate(float DeltaSeconds)
 	{
 		return;
 	}
-	const bool bDown = PlayerController->IsInputKeyDown(EKeys::A);
+	const bool bDown = PlayerController->IsInputKeyDown(GetCommandKey(SFKey::Drop));
 
 	// Appui : on ne charge que si un objet était déjà en main à la frame précédente.
 	if (bDown && !bEPrev)
