@@ -38,6 +38,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hopper")
 	TObjectPtr<USoundBase> SwallowSound;
 
+	/** Hauteur minimale tirée au hasard pour le son d'avalement (1 = son d'origine). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Audio", meta = (ClampMin = "0.1", ClampMax = "4"))
+	float SwallowPitchMin = 0.85f;
+
+	/** Hauteur maximale tirée au hasard pour le son d'avalement. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Audio", meta = (ClampMin = "0.1", ClampMax = "4"))
+	float SwallowPitchMax = 1.18f;
+
+	/** Volume du son d'avalement. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Audio", meta = (ClampMin = "0"))
+	float SwallowVolume = 1.f;
+
 	/** Étage de la boutique : le chaudron prend alors ses objectifs dans la table (0 : liste Objectives réglée à la main). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Objectives", meta = (ClampMin = "0"))
 	int32 ShopFloor = 0;

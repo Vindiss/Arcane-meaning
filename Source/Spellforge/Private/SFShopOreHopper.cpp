@@ -304,9 +304,12 @@ void ASFShopOreHopper::OnDeliveryBeginOverlap(UPrimitiveComponent* OverlappedCom
 	}
 	if (SwallowEffect)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SwallowEffect, Ore->GetActorLocation());
+		// L'éclaboussure part de la surface du liquide, au centre du chaudron.
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, SwallowEffect, Liquid->GetComponentLocation() + FVector(0.f, 0.f, 2.f));
 	}
-	UGameplayStatics::PlaySoundAtLocation(this, SwallowSound, Ore->GetActorLocation());
+	// Hauteur tirée au hasard à chaque minerai pour éviter la répétition.
+	UGameplayStatics::PlaySoundAtLocation(this, SwallowSound, Ore->GetActorLocation(), SwallowVolume,
+		FMath::FRandRange(SwallowPitchMin, SwallowPitchMax));
 	Ore->Destroy();
 
 	// La géode compte pour toutes les exigences qu'elle satisfait encore.
