@@ -2,7 +2,6 @@
 #include "SFBuildBase.h"
 #include "SFComponentUtils.h"
 #include "SFItemBase.h"
-#include "SFMagicShop.h"
 #include "SFPortal.h"
 #include "SFPortalBookWidget.h"
 #include "SFSettingsSubsystem.h"
@@ -56,7 +55,6 @@ void ASFCharacter::BeginPlay()
 
 	Super::BeginPlay();
 
-	GetCapsuleComponent()->OnComponentBeginOverlap.AddUniqueDynamic(this, &ASFCharacter::OnCapsuleBeginOverlap);
 	APlayerController* PlayerController = UGameplayStatics::GetPlayerController(this, 0);
 	if (UUserWidget* HUD = CreateWidget<UUserWidget>(PlayerController, HUDWidgetClass))
 	{
@@ -116,7 +114,7 @@ void ASFCharacter::BindCommandKeys()
 	}
 	InputComponent->KeyBindings.Reset();
 	InputComponent->BindKey(GetCommandKey(SFKey::Pause), IE_Pressed, this, &ASFCharacter::OnPauseKey);
-	InputComponent->BindKey(GetCommandKey(SFKey::Interact), IE_Pressed, this, &ASFCharacter::OnShopKey);
+	InputComponent->BindKey(GetCommandKey(SFKey::Interact), IE_Pressed, this, &ASFCharacter::OnInteractKey);
 }
 
 /** Branche les commandes du joueur. */
@@ -351,15 +349,9 @@ void ASFCharacter::OnPauseKey()
 	}
 }
 
-/** Event : touche E, ouvre la boutique près du parchemin, ou, les mains libres sur un portail, actionne son cadran (sinon ouvre le carnet). */
-void ASFCharacter::OnShopKey()
+/** Event : touche E, les mains libres sur un portail, actionne son cadran (sinon ouvre le carnet). */
+void ASFCharacter::OnInteractKey()
 {
-	if (bTouchScroll)
-	{
-		OpenShop();
-		bTouchScroll = false;
-		return;
-	}
 	ASFPortal* Portal = Cast<ASFPortal>(CurrentLook);
 	if (Portal && !IsGrabbing() && !IsEquipped() && !bMenuOpen)
 	{
@@ -367,25 +359,6 @@ void ASFCharacter::OnShopKey()
 		{
 			USFPortalBookWidget::Open(UGameplayStatics::GetPlayerController(this, 0), Portal);
 		}
-	}
-}
-
-/** Ouvre la boutique. */
-void ASFCharacter::OpenShop()
-{
-	if (UUserWidget* Shop = CreateWidget<UUserWidget>(UGameplayStatics::GetPlayerController(this, 0), ShopWidgetClass))
-	{
-		Shop->AddToViewport(0);
-	}
-}
-
-/** Event : le joueur touche le parchemin-boutique. */
-void ASFCharacter::OnCapsuleBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,
-	UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
-{
-	if (Cast<ASFMagicShop>(OtherActor))
-	{
-		bTouchScroll = true;
 	}
 }
 

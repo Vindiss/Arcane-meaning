@@ -13,7 +13,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
- * Cycle d'une sphère : non payée (transparente) -> jetée dans le cercle -> payée à la clochette (jaune)
+ * Cycle d'une sphère : non payée (enchaînée) -> jetée dans le cercle -> payée à la clochette (les chaînes disparaissent)
  * -> jetée avec au moins 75 % de la force max -> se brise et libère l'objet.
  * Une potion (bPotion) applique son amélioration dès le paiement et disparaît.
  */
@@ -58,13 +58,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop|Vanish", meta = (ClampMin = "1.0"))
 	float UnpaidLifetime = 30.f;
 
-	/** Matériau de la sphère non payée (cristal transparent). */
+	/** Matériau du verre de la sphère (emplacement 0 du mesh). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop|Visual")
 	TObjectPtr<UMaterialInterface> UnpaidMaterial;
 
-	/** Matériau de la sphère payée (jaune semi-transparent). */
+	/** Matériau du verre une fois payée ; laisser vide pour garder le verre inchangé. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop|Visual")
 	TObjectPtr<UMaterialInterface> PaidMaterial;
+
+	/** Point de la sphère (repère local, cm) où est placé le centre de la miniature ; baisser Z pour la descendre. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop|Visual")
+	FVector MiniatureCenter = FVector::ZeroVector;
+
+	/** Plus grande dimension permise pour la miniature (cm) ; les objets plus grands sont réduits. 0 = sans limite. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shop|Visual", meta = (ClampMin = "0.0"))
+	float MiniatureMaxSize = 24.f;
 
 	/** Effet joué au bris de la sphère. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shop|Visual")
@@ -91,7 +99,7 @@ public:
 	void InitSphere(TSubclassOf<AActor> InItemClass, int32 InPrice, bool bInPotion, FName InUpgradeId,
 		UStaticMesh* InMiniature);
 
-	/** Valide le paiement : la sphère devient jaune (ou la potion applique son amélioration et disparaît). */
+	/** Valide le paiement : les chaînes disparaissent (ou la potion applique son amélioration et disparaît). */
 	UFUNCTION(BlueprintCallable, Category = "Shop")
 	void MarkPaid();
 
@@ -132,8 +140,19 @@ private:
 	/** Vrai si le joueur tient cette sphère. */
 	bool IsHeldByPlayer() const;
 
-	/** Applique le matériau selon l'état payé ou non. */
-	void RefreshMaterial();
+	/** Met à jour le verre et les chaînes selon l'état payé ou non. */
+	void RefreshVisuals();
+
+	/** Centre la miniature dans la sphère d'après ses dimensions et réduit les objets trop grands. */
+	void FitMiniature();
+
+	/** Mesh physique de la sphère (mesh et échelle réglés dans BP_ShopSphere). */
+	UPROPERTY(VisibleAnywhere, Category = "Shop|Visual")
+	TObjectPtr<UStaticMeshComponent> BodyMesh;
+
+	/** Chaînes et cadenas affichés tant que la sphère n'est pas payée (sans collision). */
+	UPROPERTY(VisibleAnywhere, Category = "Shop|Visual")
+	TObjectPtr<UStaticMeshComponent> ChainMesh;
 
 	/** Mesh miniature affiché à l'intérieur de la sphère. */
 	UPROPERTY(VisibleAnywhere, Category = "Shop")

@@ -8,12 +8,13 @@
 #include "NiagaraFunctionLibrary.h"
 #include "UObject/ConstructorHelpers.h"
 
-/** Crée le mesh physique (sphère) et le mesh miniature qu'elle contient. */
+/** Crée le mesh physique (sphère), ses chaînes et le mesh miniature qu'elle contient. */
 ASFShopSphere::ASFShopSphere()
 {
 	// Le composant s'appelle « StaticMesh » comme dans les autres objets (contour, aspiration du néant).
 	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMesh"));
 	RootComponent = Body;
+	BodyMesh = Body;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	if (SphereMesh.Succeeded())
 	{
@@ -25,6 +26,10 @@ ASFShopSphere::ASFShopSphere()
 	Body->SetNotifyRigidBodyCollision(true);
 	Body->SetGenerateOverlapEvents(true);
 
+	ChainMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Chains"));
+	ChainMesh->SetupAttachment(Body);
+	ChainMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	MiniatureComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Miniature"));
 	MiniatureComp->SetupAttachment(Body);
 	MiniatureComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -32,7 +37,7 @@ ASFShopSphere::ASFShopSphere()
 	MiniatureComp->SetCastShadow(false);
 }
 
-/** Event : branche la détection d'impact et applique le matériau non payé. */
+/** Event : branche la détection d'impact et affiche l'état non payé. */
 void ASFShopSphere::BeginPlay()
 {
 	Super::BeginPlay();
@@ -40,7 +45,8 @@ void ASFShopSphere::BeginPlay()
 	{
 		Body->OnComponentHit.AddUniqueDynamic(this, &ASFShopSphere::OnSphereHit);
 	}
-	RefreshMaterial();
+	RefreshVisuals();
+	FitMiniature();
 }
 
 /** Renseigne l'article contenu : objet libéré, prix, potion, miniature. */
@@ -54,7 +60,31 @@ void ASFShopSphere::InitSphere(TSubclassOf<AActor> InItemClass, int32 InPrice, b
 	if (MiniatureComp)
 	{
 		MiniatureComp->SetStaticMesh(InMiniature);
+		FitMiniature();
 	}
+}
+
+/** Centre la miniature dans la sphère d'après ses dimensions et réduit les objets trop grands. */
+void ASFShopSphere::FitMiniature()
+{
+	const UStaticMesh* Mesh = MiniatureComp ? MiniatureComp->GetStaticMesh() : nullptr;
+	const USceneComponent* Template = MiniatureComp ? Cast<USceneComponent>(MiniatureComp->GetArchetype()) : nullptr;
+	if (!Mesh || !Template)
+	{
+		return;
+	}
+	// L'échelle repart toujours de celle réglée dans le Blueprint : un second appel ne réduit pas davantage.
+	FVector Scale = Template->GetRelativeScale3D();
+	const FBox Box = Mesh->GetBoundingBox();
+	const float Largest = (Box.GetSize() * Scale).GetAbsMax();
+	if (MiniatureMaxSize > 0.f && Largest > MiniatureMaxSize)
+	{
+		Scale *= MiniatureMaxSize / Largest;
+	}
+	MiniatureComp->SetRelativeScale3D(Scale);
+	// Le point d'origine du mesh n'est pas forcément son centre (la pioche l'a près du bas du manche).
+	MiniatureComp->SetRelativeLocation(MiniatureCenter
+		- MiniatureComp->GetRelativeRotation().RotateVector(Box.GetCenter() * Scale));
 }
 
 /** Épingle la sphère sur l'étagère : pas de gravité, vitesses annulées, position mémorisée. */
@@ -87,9 +117,13 @@ void ASFShopSphere::UnpinFromShelf()
 	}
 }
 
-/** Applique le matériau selon l'état payé ou non. */
-void ASFShopSphere::RefreshMaterial()
+/** Met à jour le verre et les chaînes selon l'état payé ou non. */
+void ASFShopSphere::RefreshVisuals()
 {
+	if (ChainMesh)
+	{
+		ChainMesh->SetVisibility(!bPaid);
+	}
 	UMaterialInterface* Material = bPaid ? PaidMaterial.Get() : UnpaidMaterial.Get();
 	if (Material)
 	{
@@ -127,7 +161,7 @@ void ASFShopSphere::SetInPurchaseZone(bool bInZone)
 	}
 }
 
-/** Valide le paiement : la sphère devient jaune (ou la potion applique son amélioration et disparaît). */
+/** Valide le paiement : les chaînes disparaissent (ou la potion applique son amélioration et disparaît). */
 void ASFShopSphere::MarkPaid()
 {
 	if (bPaid || bConsumed)
@@ -154,7 +188,7 @@ void ASFShopSphere::MarkPaid()
 		Destroy();
 		return;
 	}
-	RefreshMaterial();
+	RefreshVisuals();
 }
 
 /** Event : lancée par le joueur ; arme le bris si la force atteint le seuil. */

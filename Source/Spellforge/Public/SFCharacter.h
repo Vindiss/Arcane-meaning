@@ -155,10 +155,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "UI")
 	TSubclassOf<UUserWidget> PauseMenuWidgetClass;
 
-	/** Boutique. */
-	UPROPERTY(EditAnywhere, Category = "UI")
-	TSubclassOf<UUserWidget> ShopWidgetClass;
-
 	/** Tremblement de caméra pendant la charge. */
 	UPROPERTY(EditAnywhere, Category = "Throw")
 	TSubclassOf<UCameraShakeBase> ThrowChargeShake;
@@ -200,10 +196,6 @@ public:
 	/** Étiquettes d'état du joueur. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "State")
 	FGameplayTagContainer GameplayTags;
-
-	/** Vrai quand le joueur touche le parchemin-boutique. */
-	UPROPERTY(Transient, BlueprintReadWrite, Category = "State")
-	bool bTouchScroll = false;
 
 	/** Vrai quand le menu pause est ouvert. */
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "State")
@@ -299,10 +291,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Build")
 	void TurnOnOff();
 
-	/** Ouvre la boutique. */
-	UFUNCTION(BlueprintCallable, Category = "UI")
-	void OpenShop();
-
 	/** Event : regard, charge de lancer, pas et construction précise. */
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -371,13 +359,8 @@ private:
 	/** Event : touche P, ouvre ou ferme le menu pause. */
 	void OnPauseKey();
 
-	/** Event : touche E près du parchemin, ouvre la boutique. */
-	void OnShopKey();
-
-	/** Event : le joueur touche le parchemin-boutique. */
-	UFUNCTION()
-	void OnCapsuleBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
-		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
+	/** Event : touche E, sur un portail actionne son cadran ou ouvre le carnet. */
+	void OnInteractKey();
 
 	/** Met à jour l'objet regardé et son contour. */
 	void TraceFunction();

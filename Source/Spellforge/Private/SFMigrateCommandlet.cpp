@@ -292,7 +292,6 @@ namespace SFMigrate
 			{ ASFCharacter::StaticClass(), TEXT("RotateModeAction"), SF_INPUT TEXT("IA_RotateMode.IA_RotateMode") },
 			{ ASFCharacter::StaticClass(), TEXT("HUDWidgetClass"), TEXT("/Game/20_Systems/Menu/WBP_HUDPlayer.WBP_HUDPlayer_C") },
 			{ ASFCharacter::StaticClass(), TEXT("PauseMenuWidgetClass"), TEXT("/Game/20_Systems/Menu/WBP_MenuPause.WBP_MenuPause_C") },
-			{ ASFCharacter::StaticClass(), TEXT("ShopWidgetClass"), TEXT("/Game/20_Systems/Menu/Shop/WBP_Shop.WBP_Shop_C") },
 			{ ASFCharacter::StaticClass(), TEXT("ThrowChargeShake"), TEXT("/Game/FirstPerson/Blueprints/BPCS_ThrowCharge.BPCS_ThrowCharge_C") },
 			{ ASFCharacter::StaticClass(), TEXT("PickupSound"), SF_RBX TEXT("SFX_Rbx_Pickup.SFX_Rbx_Pickup") },
 			{ ASFCharacter::StaticClass(), TEXT("EquipSound"), SF_RBX TEXT("SFX_Rbx_Equip.SFX_Rbx_Equip") },

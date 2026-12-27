@@ -10,8 +10,6 @@ class AActor;
 class UAnimationAsset;
 class UPrimitiveComponent;
 
-class ASFCharacter;
-
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FSFOnFirstInteract);
 
 UCLASS()
@@ -66,10 +64,6 @@ private:
 	UFUNCTION()
 	void OnSphereEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex);
-
-	/** Joueur présent dans la zone. */
-	UPROPERTY(Transient)
-	TObjectPtr<ASFCharacter> Player;
 
 	/** Vrai quand le joueur peut déclencher la première interaction. */
 	bool bPlayerInRange = false;

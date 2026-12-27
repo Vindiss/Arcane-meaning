@@ -71,7 +71,6 @@ void ASFMagicShop::OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComp, AAc
 	{
 		return;
 	}
-	Player = Character;
 	if (bUnlocked)
 	{
 		if (!bKeepOpen)
@@ -100,10 +99,6 @@ void ASFMagicShop::OnSphereEndOverlap(UPrimitiveComponent* OverlappedComp, AActo
 		if (!bKeepOpen)
 		{
 			CloseScroll();
-		}
-		if (Player)
-		{
-			Player->bTouchScroll = false;
 		}
 		bOpen = bKeepOpen;
 	}
