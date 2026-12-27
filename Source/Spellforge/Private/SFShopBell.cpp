@@ -8,8 +8,8 @@ ASFShopBell::ASFShopBell()
 {
 	// Racine neutre : le mesh balancé est un enfant, pour ne pas toucher à la rotation de l'acteur placé.
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMesh"));
-	Body->SetupAttachment(RootComponent);
+	BellMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StaticMesh"));
+	BellMesh->SetupAttachment(RootComponent);
 	bGrabable = false;
 }
 

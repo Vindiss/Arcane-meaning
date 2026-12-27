@@ -22,6 +22,42 @@ ASFShopSlot::ASFShopSlot()
 	SphereClass = ASFShopSphere::StaticClass();
 }
 
+/** Copie dans l'emplacement la ligne de la table qui vise son étage, son étagère, sa rangée et sa place. */
+bool ASFShopSlot::ApplyTableRow()
+{
+	if (!UsesTable())
+	{
+		return false;
+	}
+	bool bFound = false;
+	for (const FName RowName : ShopTable->GetRowNames())
+	{
+		const FSFShopItemRow* Item = ShopTable->FindRow<FSFShopItemRow>(RowName, TEXT("ShopSlot"));
+		if (!Item || Item->Floor != ShopFloor || Item->Shelf != Shelf || Item->Row != Row || Item->Place != Place)
+		{
+			continue;
+		}
+		if (bFound)
+		{
+			// Deux articles au même endroit : le premier de la table gagne, l'autre est signalé.
+			UE_LOG(LogTemp, Warning, TEXT("Boutique : '%s' vise la meme place que '%s', il est ignore."), *RowName.ToString(), *SlotId.ToString());
+			continue;
+		}
+		bFound = true;
+		SlotId = RowName;
+		ItemName = Item->ItemName;
+		Price = Item->Price;
+		ItemClass = Item->ItemClass;
+		MiniatureMesh = Item->MiniatureMesh;
+		Requirements = Item->Requirements;
+		ObjectiveOreType = NAME_None;
+		bPotion = Item->bPotion;
+		UpgradeId = Item->UpgradeId;
+		CauldronOrder = Item->CauldronOrder;
+	}
+	return bFound;
+}
+
 /** Event : lit l'état mémorisé (le déblocage par objectif est piloté par la trémie). */
 void ASFShopSlot::BeginPlay()
 {
@@ -29,6 +65,16 @@ void ASFShopSlot::BeginPlay()
 	USFShopSubsystem* Shop = GetGameInstance()->GetSubsystem<USFShopSubsystem>();
 	if (!Shop)
 	{
+		return;
+	}
+	// Avec la table : une place sans article reste vide et inactive.
+	if (UsesTable() && !ApplyTableRow())
+	{
+		bEmpty = true;
+		SlotId = NAME_None;
+		Requirements.Reset();
+		ObjectiveOreType = NAME_None;
+		SetActorTickEnabled(false);
 		return;
 	}
 	// Sans objectif, ou déjà débloqué avant, l'article est là d'emblée (sans fumée).
@@ -66,7 +112,7 @@ bool ASFShopSlot::HasObjective() const
 /** Objectif atteint : débloque l'article avec fumée et son (appelé par la trémie). */
 void ASFShopSlot::CompleteObjective()
 {
-	if (!bUnlocked)
+	if (!bUnlocked && !bEmpty)
 	{
 		Unlock(true);
 	}

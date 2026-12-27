@@ -6,6 +6,10 @@
 #include "SFBridgeKit.generated.h"
 
 class ASFSuspendedBridge;
+class UMaterialInterface;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UTextRenderComponent;
 
 UCLASS()
 class SPELLFORGE_API ASFBridgeKit : public ASFToolBase
@@ -44,6 +48,38 @@ public:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Bridge")
 	bool bAimValid = false;
 
+	/** Rayon interdit autour de l'axe de l'ascenseur (cm) ; la demi-largeur du pont s'y ajoute. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|ZoneInterdite", meta = (ClampMin = "0"))
+	float ElevatorClearRadius = 350.f;
+
+	/** Message affiché quand la pose coupe le trajet de l'ascenseur. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|ZoneInterdite")
+	FText BlockedText = NSLOCTEXT("SFBridge", "ElevatorPath", "Trajet de l'ascenseur");
+
+	/** Forme du repère de visée (posé à plat sur la surface). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|Viseur")
+	TObjectPtr<UStaticMesh> MarkerMesh;
+
+	/** Taille du repère de visée (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|Viseur")
+	FVector MarkerSize = FVector(60.f, 60.f, 4.f);
+
+	/** Matériau du repère quand la pose est possible (vert). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|Viseur")
+	TObjectPtr<UMaterialInterface> ValidMaterial;
+
+	/** Matériau du repère et de l'aperçu quand la pose est refusée (rouge). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|Viseur")
+	TObjectPtr<UMaterialInterface> RefusedMaterial;
+
+	/** Taille du message de refus (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bridge|Viseur")
+	float TextSize = 22.f;
+
+	/** Vrai si le pont tendu entre ces deux points coupe la zone de l'ascenseur (même point pour un ancrage seul). */
+	UFUNCTION(BlueprintPure, Category = "Bridge")
+	bool CrossesElevatorPath(const FVector& Start, const FVector& End) const;
+
 	/** Event Blueprint : retour visuel ou sonore selon la validité de la visée (aucune logique). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Bridge")
 	void OnAimChanged(bool bValid);
@@ -62,8 +98,28 @@ protected:
 	virtual void SecondaryUse() override;
 
 private:
-	/** Vise une surface à peu près horizontale depuis la caméra ; faux si rien de posable. */
-	bool TraceAnchor(FVector& OutPoint) const;
+	/** Lance la visée depuis la caméra ; faux si aucune surface n'est touchée. */
+	bool TraceAim(FHitResult& OutHit) const;
+
+	/** Affiche le repère vert ou rouge sous la visée, avec le message de refus éventuel. */
+	void UpdateMarker(const FHitResult& Hit, bool bValid, bool bBlocked);
+
+	/** Cache le repère et le message. */
+	void HideMarker();
+
+	/** Crée le repère et le message au premier besoin. */
+	void CreateMarker();
+
+	/** Repère de visée. */
+	UPROPERTY(Transient)
+	TObjectPtr<UStaticMeshComponent> Marker;
+
+	/** Message de refus au-dessus du repère. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTextRenderComponent> Label;
+
+	/** Vrai si l'aperçu affiché est teinté en rouge. */
+	bool bPreviewRefused = false;
 
 	/** Vrai si la distance et la pente entre les deux ancrages sont acceptées. */
 	bool IsSpanValid(const FVector& Start, const FVector& End) const;

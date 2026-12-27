@@ -38,6 +38,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hopper")
 	TObjectPtr<USoundBase> SwallowSound;
 
+	/** Étage de la boutique : le chaudron prend alors ses objectifs dans la table (0 : liste Objectives réglée à la main). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hopper|Objectives", meta = (ClampMin = "0"))
+	int32 ShopFloor = 0;
+
 	/** Objectifs de cette boutique, dans l'ordre : un seul est en cours à la fois, le suivant s'ouvre quand le précédent est terminé. */
 	UPROPERTY(EditInstanceOnly, BlueprintReadWrite, Category = "Hopper|Objectives")
 	TArray<TObjectPtr<ASFShopSlot>> Objectives;
@@ -116,6 +120,12 @@ private:
 
 	/** Cherche l'objectif en cours, met à jour le clignotement et prévient l'écran. */
 	void RefreshUnlockableState();
+
+	/** Remplit Objectives avec les emplacements de l'étage, triés selon l'ordre de la table. */
+	void BuildObjectivesFromTable();
+
+	/** Vrai une fois les objectifs lus dans la table. */
+	bool bObjectivesBuilt = false;
 
 	/** Relie le widget de l'écran à ce chaudron. */
 	void LinkScreenWidget();

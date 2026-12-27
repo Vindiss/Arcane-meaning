@@ -4,6 +4,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Templates/SubclassOf.h"
+#include "SFShopItemTypes.h"
 #include "SFShopObjectiveTypes.h"
 #include "SFShopSlot.generated.h"
 
@@ -22,6 +23,38 @@ class SPELLFORGE_API ASFShopSlot : public AActor
 public:
 	/** Crée la racine et le présentoir (nom et prix). */
 	ASFShopSlot();
+
+	/** Table des articles (DT_ShopItems), à régler dans les Class Defaults de BP_ShopSlot. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot|Table")
+	TObjectPtr<UDataTable> ShopTable;
+
+	/** Étage de la boutique où se trouve l'emplacement ; 0 : emplacement réglé à la main, sans la table. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot|Table", meta = (ClampMin = "0"))
+	int32 ShopFloor = 0;
+
+	/** Étagère où se trouve l'emplacement. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot|Table")
+	ESFShopShelf Shelf = ESFShopShelf::LeftEntrance;
+
+	/** Rangée de l'emplacement. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot|Table")
+	ESFShopRow Row = ESFShopRow::Bottom;
+
+	/** Place sur la rangée (1 à 3, de gauche à droite face à l'étagère). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slot|Table", meta = (ClampMin = "1", ClampMax = "3"))
+	int32 Place = 1;
+
+	/** Vrai si l'emplacement prend son article dans la table. */
+	UFUNCTION(BlueprintPure, Category = "Slot|Table")
+	bool UsesTable() const { return ShopTable != nullptr && ShopFloor > 0; }
+
+	/** Rang de l'article dans le chaudron (lu dans la table). */
+	UFUNCTION(BlueprintPure, Category = "Slot|Table")
+	int32 GetCauldronOrder() const { return CauldronOrder; }
+
+	/** Lit dans la table l'article placé ici ; faux si aucune ligne ne vise cet emplacement. */
+	UFUNCTION(BlueprintCallable, Category = "Slot|Table")
+	bool ApplyTableRow();
 
 	/** Identifiant unique de l'emplacement (sert à mémoriser son déblocage). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Slot")
@@ -119,6 +152,12 @@ private:
 
 	/** Vrai si la potion de cet emplacement a déjà été achetée. */
 	bool IsPotionAlreadyBought() const;
+
+	/** Rang dans le chaudron, copié depuis la ligne de la table. */
+	int32 CauldronOrder = 0;
+
+	/** Vrai si la table n'a aucun article pour cet emplacement. */
+	bool bEmpty = false;
 
 	/** Présentoir : nom et prix de l'article. */
 	UPROPERTY(VisibleAnywhere, Category = "Slot")

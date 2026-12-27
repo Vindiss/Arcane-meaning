@@ -7,6 +7,7 @@
 
 class ASFShopPurchaseZone;
 class USoundBase;
+class UStaticMeshComponent;
 
 UCLASS()
 class SPELLFORGE_API ASFShopBell : public ASFItemBase
@@ -48,6 +49,10 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
+	/** Mesh de la clochette, à renseigner dans BP_ShopBell (la propriété permet d'enregistrer ce réglage). */
+	UPROPERTY(VisibleAnywhere, Category = "Shop")
+	TObjectPtr<UStaticMeshComponent> BellMesh;
+
 	/** Temps écoulé depuis le dernier coup, négatif au repos (s). */
 	float SwingElapsed = -1.f;
 

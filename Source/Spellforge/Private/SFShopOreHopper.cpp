@@ -175,9 +175,59 @@ TArray<FSFShopObjectiveEntry> ASFShopOreHopper::GetCurrentEntries() const
 	return Result;
 }
 
+/** Remplit Objectives avec les emplacements de l'étage qui ont un objectif, triés par ordre chaudron. */
+void ASFShopOreHopper::BuildObjectivesFromTable()
+{
+	if (bObjectivesBuilt || ShopFloor <= 0)
+	{
+		return;
+	}
+	bObjectivesBuilt = true;
+	TArray<ASFShopSlot*> Found;
+	TSet<FName> Placed;
+	const UDataTable* Table = nullptr;
+	for (TActorIterator<ASFShopSlot> It(GetWorld()); It; ++It)
+	{
+		if (It->ShopFloor != ShopFloor || !It->UsesTable())
+		{
+			continue;
+		}
+		Table = It->ShopTable;
+		if (It->SlotId.IsNone())
+		{
+			continue;
+		}
+		Placed.Add(It->SlotId);
+		if (It->HasObjective())
+		{
+			Found.Add(*It);
+		}
+	}
+	Found.Sort([](const ASFShopSlot& A, const ASFShopSlot& B)
+	{
+		return A.GetCauldronOrder() != B.GetCauldronOrder() ? A.GetCauldronOrder() < B.GetCauldronOrder() : A.SlotId.LexicalLess(B.SlotId);
+	});
+	Objectives.Reset();
+	Objectives.Append(Found);
+
+	// Aide au réglage : signale les articles de cet étage dont la place n'existe pas dans le niveau.
+	if (Table)
+	{
+		for (const FName RowName : Table->GetRowNames())
+		{
+			const FSFShopItemRow* Item = Table->FindRow<FSFShopItemRow>(RowName, TEXT("ShopHopper"));
+			if (Item && Item->Floor == ShopFloor && !Placed.Contains(RowName))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Boutique : aucun emplacement libre pour '%s' (etage %d)."), *RowName.ToString(), ShopFloor);
+			}
+		}
+	}
+}
+
 /** Cherche l'objectif en cours, met à jour le clignotement et prévient l'écran. */
 void ASFShopOreHopper::RefreshUnlockableState()
 {
+	BuildObjectivesFromTable();
 	const bool bAnyLocked = GetCurrentObjective() != nullptr;
 	const bool bChanged = !bStateInitialized || bAnyLocked != bHasLockedSlots;
 	bHasLockedSlots = bAnyLocked;
