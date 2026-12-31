@@ -50,6 +50,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator")
 	float SellHeight = 3000.f;
 
+	/** Vrai : l'ascenseur part vendre seul, sans levier (amélioration à acheter). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator|Auto")
+	bool bAutoSell = false;
+
+	/** En automatique, part aussitôt que ce nombre d'objets est chargé. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator|Auto", meta = (ClampMin = "1", EditCondition = "bAutoSell"))
+	int32 AutoSellCount = 10;
+
+	/** En automatique, part aussi si rien n'est arrivé depuis ce délai (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Elevator|Auto", meta = (ClampMin = "0.5", EditCondition = "bAutoSell"))
+	float AutoSellDelay = 8.f;
+
 	/** Décalage de départ de la chaîne. */
 	UPROPERTY(EditAnywhere, Category = "Elevator|Chain")
 	FVector ChainLocation = FVector::ZeroVector;
@@ -97,6 +109,10 @@ public:
 	/** Vrai si au moins un objet est prêt à être vendu. */
 	UFUNCTION(BlueprintPure, Category = "Elevator")
 	bool HasItemsToSell() const;
+
+	/** Nombre d'objets dans l'ascenseur, lingots chauds compris. */
+	UFUNCTION(BlueprintPure, Category = "Elevator")
+	int32 GetLoadCount() const { return ItemsInElevator.Num() + HotIngots.Num(); }
 
 	/** Appelle l'ascenseur à cette altitude. Renvoie faux s'il est déjà en mouvement ou déjà là. */
 	UFUNCTION(BlueprintCallable, Category = "Elevator")
@@ -147,6 +163,15 @@ private:
 	UFUNCTION()
 	void OnBoxEndOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		int32 OtherBodyIndex);
+
+	/** Départ automatique quand le chargement est complet ou n'augmente plus. */
+	void UpdateAutoSell(float DeltaSeconds);
+
+	/** Temps depuis le dernier changement du chargement. */
+	float SinceLoadChanged = 0.f;
+
+	/** Chargement à la frame précédente. */
+	int32 LastLoadCount = 0;
 
 	/** Minerais et lingots prêts à être vendus. */
 	UPROPERTY(Transient)

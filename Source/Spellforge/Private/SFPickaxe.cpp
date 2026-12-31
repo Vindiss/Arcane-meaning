@@ -1,6 +1,7 @@
 #include "SFPickaxe.h"
 #include "SFCaveProps.h"
 #include "SFCharacter.h"
+#include "SFVeinVolume.h"
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
@@ -79,7 +80,15 @@ void ASFPickaxe::Impact()
 		Target->Destroy();
 		return;
 	}
-	UGameplayStatics::ApplyDamage(Target, Power, nullptr, Player, nullptr);
+	if (ASFVeinVolume* Vein = Cast<ASFVeinVolume>(Target))
+	{
+		// La roche creusable a besoin du point touché ; la puissance de l'outil fixe la taille du trou.
+		Vein->MineAt(Hit, Power);
+	}
+	else
+	{
+		UGameplayStatics::ApplyDamage(Target, Power, nullptr, Player, nullptr);
+	}
 	if (!IsValid(Target))
 	{
 		return;

@@ -11,7 +11,7 @@ public class Spellforge : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore",
 			"EnhancedInput", "UMG", "GameplayTags", "Niagara" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "PhysicsCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore", "PhysicsCore", "ProceduralMeshComponent" });
 
 		// Outils réservés à l'éditeur, pour la migration des Blueprints (SFMigrateCommandlet).
 		if (Target.bBuildEditor)

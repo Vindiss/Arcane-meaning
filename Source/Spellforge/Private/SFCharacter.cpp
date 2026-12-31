@@ -1,5 +1,6 @@
 #include "SFCharacter.h"
 #include "SFBuildBase.h"
+#include "SFCharacterMovement.h"
 #include "SFComponentUtils.h"
 #include "SFItemBase.h"
 #include "SFMagicShop.h"
@@ -39,8 +40,9 @@ namespace
 	}
 }
 
-/** Active le Tick. */
-ASFCharacter::ASFCharacter()
+/** Active le Tick et utilise le déplacement adapté aux objets physiques. */
+ASFCharacter::ASFCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<USFCharacterMovement>(ACharacter::CharacterMovementComponentName))
 {
 	PrimaryActorTick.bCanEverTick = true;
 }
@@ -594,6 +596,11 @@ void ASFCharacter::UseSecondary()
 void ASFCharacter::FreezeBuild()
 {
 	AActor* Target = LookHit.GetActor();
+	// Une grande construction est portée au-delà de la portée du regard : on fige alors celle qu'on tient.
+	if (IsGrabbing() && !Cast<ISFInteractable>(Target) && Cast<ASFBuildBase>(GrabbedActor))
+	{
+		Target = GrabbedActor;
+	}
 	ISFInteractable* Looked = Cast<ISFInteractable>(Target);
 	if (!IsValid(Target) || !Looked)
 	{

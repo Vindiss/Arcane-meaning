@@ -30,6 +30,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit")
 	float GeodeEveryHP = 0.f;
 
+	/** Vrai : cœur de filon, ne s'épuise jamais et donne toujours la pureté du noyau. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit")
+	bool bEndless = false;
+
+	/** Cœur de filon : multiplicateur de valeur du minerai à pureté 0. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit", meta = (ClampMin = "0", EditCondition = "bEndless"))
+	float HeartValueAtPurityZero = 0.5f;
+
+	/** Cœur de filon : multiplicateur de valeur du minerai à pureté 10. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit", meta = (ClampMin = "0", EditCondition = "bEndless"))
+	float HeartValueAtPurityMax = 2.f;
+
 	/** Temps avant réapparition. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit")
 	float RespawnDelay = 0.f;

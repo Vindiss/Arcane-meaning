@@ -35,7 +35,7 @@ class SPELLFORGE_API ASFCharacter : public ACharacter, public ISFInteractable
 
 public:
 	/** Active le Tick. */
-	ASFCharacter();
+	ASFCharacter(const FObjectInitializer& ObjectInitializer);
 
 	// --- Commandes ---
 

@@ -26,6 +26,16 @@ void ASFBasicQuarry::BeginPlay()
 	{
 		Check->OnComponentBeginOverlap.AddUniqueDynamic(this, &ASFBasicQuarry::OnDepositBeginOverlap);
 		Check->OnComponentEndOverlap.AddUniqueDynamic(this, &ASFBasicQuarry::OnDepositEndOverlap);
+		// Une foreuse déjà posée sur un gisement ne reçoit pas l'événement d'entrée : on le rejoue.
+		TArray<UPrimitiveComponent*> Already;
+		Check->GetOverlappingComponents(Already);
+		for (UPrimitiveComponent* Component : Already)
+		{
+			if (!bMining)
+			{
+				OnDepositBeginOverlap(Check, Component->GetOwner(), Component, 0, false, FHitResult());
+			}
+		}
 	}
 }
 

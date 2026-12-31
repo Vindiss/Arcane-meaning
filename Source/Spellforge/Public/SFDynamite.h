@@ -23,6 +23,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dynamite", meta = (ClampMin = "1"))
 	float BlastRadius = 350.f;
 
+	/** Rayon du trou creusé dans la roche d'un filon (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dynamite", meta = (ClampMin = "0"))
+	float VeinBlastRadius = 230.f;
+
 	/** Bout de la mèche, dans le repère du mesh. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dynamite|VFX")
 	FVector FuseTip = FVector::ZeroVector;

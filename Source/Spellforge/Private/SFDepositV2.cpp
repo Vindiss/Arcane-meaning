@@ -98,7 +98,10 @@ void ASFDepositV2::ProcessDamage(float Damage)
 {
 	const float Taken = FMath::Min(Damage, CurrentHP);
 	HPAccum += Taken;
-	CurrentHP -= Taken;
+	if (!bEndless)
+	{
+		CurrentHP -= Taken;
+	}
 	const int32 Count = GeodeEveryHP > 0.f ? FMath::TruncToInt(HPAccum / GeodeEveryHP) : 0;
 	for (int32 Index = 1; Index <= Count; ++Index)
 	{
@@ -132,10 +135,15 @@ void ASFDepositV2::SpawnGeode()
 	Mineral->FinishSpawning(SpawnXform);
 
 	Mineral->bShiny = FMath::FRand() < CurrentShinyChance;
-	const int32 Base = Stage >= 2 ? PurityCore : (Stage >= 1 ? PurityIntermediate : PurityOuter);
+	const int32 Base = bEndless || Stage >= 2 ? PurityCore : (Stage >= 1 ? PurityIntermediate : PurityOuter);
 	const float Purity = FMath::Clamp(static_cast<float>(Base + FMath::RandRange(-PurityJitter, PurityJitter)), 0.f, 10.f);
 	Mineral->SetPurity(FMath::RoundToInt(Purity));
 	Mineral->UpdateGeodeVisuals();
+	if (bEndless)
+	{
+		// Même règle que les filons : l'ascenseur vend « Value », donc un minerai pur doit y valoir plus.
+		Mineral->Value *= FMath::Lerp(HeartValueAtPurityZero, HeartValueAtPurityMax, Mineral->Purity / 10.f);
+	}
 
 	if (bFromDrill)
 	{

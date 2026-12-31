@@ -1,4 +1,5 @@
 #include "SFDynamite.h"
+#include "SFVeinVolume.h"
 #include "SFCaveProps.h"
 #include "SFCharacter.h"
 #include "Components/PointLightComponent.h"
@@ -121,6 +122,11 @@ void ASFDynamite::Explode()
 		const FVector Where = Prop->GetStaticMeshComponent()->Bounds.Origin;
 		SpawnBlastEffects(Where);
 		Prop->Destroy();
+	}
+
+	for (TActorIterator<ASFVeinVolume> It(World); It; ++It)
+	{
+		It->Carve(Center, VeinBlastRadius, FVector::UpVector);
 	}
 
 	// Réveille les objets voisins pour qu'ils tombent si leur support a disparu.

@@ -90,6 +90,24 @@ void ASFElevator::Tick(float DeltaSeconds)
 	if (!bMoving)
 	{
 		CountCooledIngots();
+		UpdateAutoSell(DeltaSeconds);
+	}
+}
+
+/** Départ automatique quand le chargement est complet ou n'augmente plus. */
+void ASFElevator::UpdateAutoSell(float DeltaSeconds)
+{
+	if (!bAutoSell)
+	{
+		return;
+	}
+	const int32 Count = GetLoadCount();
+	SinceLoadChanged = Count == LastLoadCount ? SinceLoadChanged + DeltaSeconds : 0.f;
+	LastLoadCount = Count;
+	if (ItemsInElevator.Num() >= AutoSellCount || (HasItemsToSell() && SinceLoadChanged >= AutoSellDelay))
+	{
+		SinceLoadChanged = 0.f;
+		SendToSell();
 	}
 }
 
