@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Rock break samples</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;background:#1d1c1a;color:#ece8e1;max-width:720px;margin:0 auto;padding:32px 20px}
+h1{font-size:24px;margin:0 0 4px}p{margin:0;color:#b9b3a8}
+.row{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;padding:16px 0;border-top:1px solid #3b3833}
+.row:first-child{border:0}#list{margin-top:20px}.row.now{margin-top:20px}
+.k{width:44px;font-size:22px;font-weight:700;color:#e3a65b}.now .k{font-size:16px;color:#b9b3a8}
+.t{flex:1 1 240px}.t b{display:block}
+button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid #6b655b;background:#2c2a27;color:inherit;cursor:pointer}
+button:hover{background:#3b3833}button:focus-visible{outline:2px solid #e3a65b;outline-offset:2px}.on button.hit,button.hit{border-color:#e3a65b}
+label{display:block;margin-top:16px;color:#b9b3a8}input{vertical-align:middle;accent-color:#e3a65b}
+</style></head><body>
+<h1>Rock break samples</h1><p>All are set to a similar loudness. "6 times" changes the pitch a little on each hit.</p>
+<label>Time between hits <input id="gap" type="range" min="0.4" max="1.2" step="0.05" value="0.7"> <span id="gapv">0.70 s</span></label>
+<div id="list"></div>
+<script>
+const S = /*DATA*/[];
+const ctx = new AudioContext(), bufs = {}; let live = [];
+const stop = () => { live.forEach(n => n.stop()); live = []; };
+async function play(s, times) {
+  await ctx.resume();
+  bufs[s.k] ??= await ctx.decodeAudioData(Uint8Array.from(atob(s.wav), c => c.charCodeAt(0)).buffer);
+  stop();
+  for (let i = 0; i < times; i++) {
+    const n = ctx.createBufferSource(), g = ctx.createGain();
+    n.buffer = bufs[s.k]; g.gain.value = s.gain; n.playbackRate.value = times > 1 ? 0.94 + 0.12 * Math.random() : 1;
+    n.connect(g).connect(ctx.destination); n.start(ctx.currentTime + 0.05 + i * gap.value); live.push(n);
+  }
+}
+gap.oninput = () => gapv.textContent = (+gap.value).toFixed(2) + ' s';
+for (const s of S) {
+  const d = document.createElement('div'); d.className = 'row' + (s.k === 'Now' ? ' now' : '');
+  d.innerHTML = `<span class="k">${s.k}</span><span class="t"><b>${s.title}</b><p>${s.text}</p></span>`;
+  for (const [txt, n] of [['Play', 1], ['6 times', 6]]) {
+    const b = document.createElement('button'); b.textContent = txt; b.setAttribute('aria-label', `${txt}: ${s.title}`); b.onclick = () => play(s, n); d.append(b);
+  }
+  list.append(d);
+}
+const q = document.createElement('button'); q.textContent = 'Stop'; q.onclick = stop; document.body.append(q);
+</script></body></html>
