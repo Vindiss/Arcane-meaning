@@ -116,6 +116,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vein|Balance", meta = (ClampMin = "1"))
 	float MaxHoleRadius = 250.f;
 
+	/** Rayon minimal d'un coup d'outil (cm) : même un outil trop faible creuse toujours un peu. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vein|Balance", meta = (ClampMin = "1"))
+	float MinHoleRadius = 20.f;
+
+	/** Dureté de la roche : elle divise la puissance de l'outil, donc réduit la taille du trou. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vein|Balance", meta = (ClampMin = "0.1"))
+	float Hardness = 1.f;
+
+	/** Dureté d'un filon par rapport à la roche (0.8 = 20 % plus tendre). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vein|Balance", meta = (ClampMin = "0.1", ClampMax = "1"))
+	float SeamHardness = 1.f;
+
 	/** Minerais donnés par mètre cube de filon creusé. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vein|Balance", meta = (ClampMin = "0"))
 	float OrePerCubicMeter = 1.5f;
@@ -164,9 +176,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vein|Look", meta = (ClampMin = "0"))
 	int32 DebrisPerHole = 4;
 
-	/** Son de la roche qui casse. */
+	/** Variantes du son de la roche qui casse, jamais deux fois la même de suite. */
 	UPROPERTY(EditAnywhere, Category = "Vein|Audio")
-	TObjectPtr<USoundBase> BreakSound;
+	TArray<TObjectPtr<USoundBase>> BreakSounds;
 
 	/** Son d'un minerai qui tombe. */
 	UPROPERTY(EditAnywhere, Category = "Vein|Audio")
@@ -176,9 +188,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Vein|Audio")
 	TObjectPtr<USoundAttenuation> Attenuation;
 
-	/** Rayon du trou (cm) creusé par un outil de cette puissance. */
+	/** Rayon du trou (cm) creusé par un outil de cette puissance, dans la roche ou dans un filon. */
 	UFUNCTION(BlueprintPure, Category = "Vein")
-	float GetHoleRadius(float Power) const;
+	float GetHoleRadius(float Power, bool bInSeam = false) const;
+
+	/** Dureté de la roche à cet endroit du massif. */
+	UFUNCTION(BlueprintPure, Category = "Vein")
+	virtual float GetRockHardness() const;
+
+	/** Explosion : ce rayon (cm) vaut pour une roche de dureté 1. Renvoie le volume retiré (m3). */
+	UFUNCTION(BlueprintCallable, Category = "Vein")
+	float Blast(const FVector& Center, float Radius);
 
 	/** Coup d'outil : creuse au point touché selon la puissance. Renvoie le volume retiré (m3). */
 	UFUNCTION(BlueprintCallable, Category = "Vein")
@@ -211,7 +231,6 @@ protected:
 	/** Event : génère la roche au début du jeu. */
 	virtual void BeginPlay() override;
 
-private:
 	/** Contenu d'un point. À partir de FirstSeam, c'est le numéro du filon. */
 	static constexpr uint8 Rock = 0;
 	static constexpr uint8 Bedrock = 1;
@@ -226,8 +245,23 @@ private:
 	/** Régénère tout : contenu de la roche puis surface. */
 	void Rebuild();
 
+	/** Matériau d'un contenu : roche, roche incassable ou filon. */
+	virtual UMaterialInterface* GetContentMaterial(uint8 Content) const;
+
+	/** Minerai donné par un filon. */
+	virtual TSubclassOf<ASFMineralBase> GetSeamMineral(int32 SeamIndex) const;
+
 	/** Remplit la roche : relief, bords incassables, filons, chambres. */
-	void Generate();
+	virtual void Generate();
+
+	/** Prépare une grille vide de cette taille (cm), dont le coin bas est à Corner dans le repère de l'acteur. */
+	void Allocate(const FVector& Corner, const FVector& Size);
+
+	/** Richesse (0 à 1) d'un point selon le cœur le plus proche. */
+	float GetRichness(const FVector& Local, const TArray<FVector>& Hearts) const;
+
+	/** Point de la grille le plus proche, peut-être hors du massif. */
+	FIntVector ToSample(const FVector& Local) const;
 
 	/** Trace un filon dans la roche. */
 	void TraceSeam(int32 SeamIndex, FRandomStream& Random);
@@ -262,6 +296,12 @@ private:
 	/** Réveille les objets posés sur la roche disparue. */
 	void WakeItemsAround(const FVector& Center, float Radius) const;
 
+	/** Coin bas de la grille, dans le repère de l'acteur. */
+	FVector GridCorner = FVector::ZeroVector;
+
+	/** Distance (cm) au cœur où la pureté est déjà maximale : sa chambre est vide. */
+	float HeartCoreRadius = 250.f;
+
 	/** Nombre de points sur chaque axe. */
 	FIntVector Samples = FIntVector::ZeroValue;
 
@@ -286,4 +326,7 @@ private:
 	/** Morceaux de surface. */
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;
+
+	/** Dernière variante de roche cassée jouée. */
+	int32 LastBreakSound = INDEX_NONE;
 };

@@ -144,24 +144,6 @@ shard(0, 0.05, .82, .16, 0)
 for k in range(6): shard(k / 6 * 6.283 + .3, r.uniform(.35, .6), r.uniform(.45, .65), r.uniform(.08, .12), .16)
 finish('SM_Vein_Heart', bm, ['Rock', 'Ore'], [[Vector((x * math.cos(a), x * math.sin(a), z)) for x, z in ((.6, 0), (.55, .22), (.25, .75)) for a in [i / 8 * 6.283 for i in range(8)]]], r)
 
-# Toboggan de glace : gouttière en U, posée dans l'axe X.
-def slide(name, L, seed):
-    r = random.Random(seed); bm = bmesh.new()
-    n = int(L * 2)
-    for i in range(n):  # plaques de glace jointes, bord supérieur irrégulier
-        x = -L / 2 + (i + .5) * L / n
-        for s in (-1, 1):
-            h = .30 + r.uniform(-.03, .05)
-            add_hull(bm, [Vector((x + dx * L / n / 2, s * y, z)) for dx in (-1, 1) for y, z in ((.5, .0), (.62, .0), (.56, h), (.66, h - .03))], 0, .012)
-    add_box(bm, (0, 0, .05), (L, 1.12, .10), 0, .01)
-    for i in range(max(2, int(L))):
-        x = -L / 2 + (i + .5) * L / max(2, int(L))
-        add_box(bm, (x, 0, -.03), (.12, 1.3, .08), 1, .015)
-        for s in (-1, 1): add_box(bm, (x, s * .68, .1), (.12, .07, .3), 1, .015)
-    H = [box_pts((0, 0, .015), (L, 1.3, .17))] + [[Vector((x, s * y, z)) for x in (-L / 2, L / 2) for y, z in ((.5, .0), (.7, .0), (.56, .32), (.7, .32))] for s in (-1, 1)]
-    finish(name, bm, ['Ice', 'Bronze'], H, r)
-slide('SM_IceSlide_400', 4, 51); slide('SM_IceSlide_200', 2, 52)
-
 # Rune de rebond : dalle octogonale et rune en relief.
 r = random.Random(61); bm = bmesh.new()
 add_cyl(bm, (0, 0, 0), (0, 0, .13), .62, 0, 8, .58); add_cyl(bm, (0, 0, .13), (0, 0, .16), .54, 0, 8, .52)

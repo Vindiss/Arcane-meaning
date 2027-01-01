@@ -2,8 +2,10 @@
 #include "SFBuildBase.h"
 #include "SFCharacter.h"
 #include "SFDynamite.h"
-#include "SFElevatorLever.h"
-#include "SFElevator.h"
+#include "SFSellCartLever.h"
+#include "SFSellCart.h"
+#include "SFElevatorButton.h"
+#include "SFMineElevator.h"
 #include "SFGameInstance.h"
 #include "SFPickaxe.h"
 #include "SFPortal.h"
@@ -101,19 +103,32 @@ void USFHudWidget::UpdateKeyHints()
 		Hint += (Portal && Portal->IsConnected()) ? TEXT("    [F] Hang up    [B] Precision build")
 			: TEXT("    [F] On / Off    [B] Precision build");
 	}
-	if (const ASFElevatorLever* Lever = Cast<ASFElevatorLever>(Player->CurrentLook.Get()))
+	if (const ASFSellCartLever* Lever = Cast<ASFSellCartLever>(Player->CurrentLook.Get()))
 	{
-		const ASFElevator* Elevator = Lever->Elevator;
-		const bool bHere = Elevator && Elevator->IsStoppedAt(Lever->GetActorLocation().Z + Lever->CallPositionOffset);
-		Hint = !Elevator || Elevator->IsMoving() ? TEXT("Elevator on its way")
-			: (bHere ? (Elevator->HasItemsToSell() ? TEXT("[F] Send elevator to sell") : TEXT("Elevator is empty"))
-				: TEXT("[F] Call elevator"));
+		const ASFSellCart* SellCart = Lever->SellCart;
+		const bool bHere = SellCart && SellCart->IsStoppedAt(Lever->GetActorLocation().Z + Lever->CallPositionOffset);
+		Hint = !SellCart || SellCart->IsMoving() ? TEXT("Sell cart on its way")
+			: (bHere ? (SellCart->HasItemsToSell() ? TEXT("[F] Send cart to sell") : TEXT("Sell cart is empty"))
+				: TEXT("[F] Call sell cart"));
+	}
+	const ASFElevatorButton* Button = Cast<ASFElevatorButton>(Shown);
+	if (Button && Button->IsInstalled())
+	{
+		const ASFMineElevator* Elevator = Button->GetElevator();
+		Hint = Elevator->IsAt(Button->FloorNumber) ? FString::Printf(TEXT("Elevator is at floor %d"), Button->FloorNumber)
+			: (Elevator->GetState() != ESFElevatorState::Idle ? FString(TEXT("Elevator on its way"))
+				: (Button->IsCallButton() ? FString(TEXT("[F] Call elevator")) : FString::Printf(TEXT("[F] Go to floor %d"), Button->FloorNumber)));
+	}
+	else if (Button)
+	{
+		Hint = Player->IsGrabbing() ? TEXT("Bring it to its empty socket in the elevator    [A] Drop")
+			: FString::Printf(TEXT("[RMB] Grab elevator button %d"), Button->FloorNumber);
 	}
 	Text->SetText(FText::FromString(Hint));
 	Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
-/** Cache les anciens éléments du combo : l'ascenseur n'a plus de minuteur. */
+/** Cache les anciens éléments du combo : le chariot de vente n'a plus de minuteur. */
 void USFHudWidget::HideObsoleteComboWidgets()
 {
 	for (const TCHAR* Name : { TEXT("ComboCount"), TEXT("ComboTimeRemaining") })

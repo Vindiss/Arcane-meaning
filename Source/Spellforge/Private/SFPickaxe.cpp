@@ -5,7 +5,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraFunctionLibrary.h"
-#include "Sound/SoundBase.h"
 #include "NiagaraSystem.h"
 
 /** Event : prépare les rotations du coup. */
@@ -57,7 +56,7 @@ void ASFPickaxe::UpdateSwing()
 	Mesh->SetRelativeLocationAndRotation(Location, StartRotation + Delta * Alpha);
 }
 
-/** Event : impact du coup, inflige les dégâts et joue les effets. */
+/** Event : impact du coup, inflige les dégâts et joue les effets. Le son vient de ce qui est touché (roche, cœur). */
 void ASFPickaxe::Impact()
 {
 	const UStaticMeshComponent* Mesh = GetItemMeshComponent();
@@ -75,7 +74,6 @@ void ASFPickaxe::Impact()
 	// Un champignon casse au premier coup, sans éclats de roche.
 	if (SFIsMushroomProp(Target))
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint, 0.6f, 1.6f);
 		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, RockDust, Hit.ImpactPoint);
 		Target->Destroy();
 		return;
@@ -94,7 +92,6 @@ void ASFPickaxe::Impact()
 		return;
 	}
 	const FVector Point = Hit.ImpactPoint + Hit.ImpactNormal * 18.f;
-	UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, Hit.ImpactPoint);
 	UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, RockChips, Point, FRotationMatrix::MakeFromZ(Hit.ImpactNormal).Rotator());
 	UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, RockDust, Point);
 }

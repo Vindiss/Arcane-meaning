@@ -1,11 +1,11 @@
-// Prototype : trémie de puits. Retient les minerais derrière une trappe tant que l'ascenseur n'est pas là.
+// Prototype : trémie de puits. Retient les minerais derrière une trappe tant que le chariot de vente n'est pas là.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SFShaftHopper.generated.h"
 
-class ASFElevator;
+class ASFSellCart;
 class UPrimitiveComponent;
 class USoundAttenuation;
 class USoundBase;
@@ -18,17 +18,17 @@ class SPELLFORGE_API ASFShaftHopper : public AActor
 public:
 	ASFShaftHopper();
 
-	/** Ascenseur à remplir. */
+	/** Chariot de vente à remplir. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hopper")
-	TObjectPtr<ASFElevator> Elevator;
+	TObjectPtr<ASFSellCart> SellCart;
 
-	/** Altitude de l'ascenseur à cet étage. */
+	/** Altitude du chariot de vente à cet étage. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hopper")
 	float DockHeight = 0.f;
 
-	/** La trappe se referme quand l'ascenseur contient ce nombre d'objets. */
+	/** La trappe se referme quand le chariot de vente contient ce nombre d'objets. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hopper", meta = (ClampMin = "1"))
-	int32 ElevatorCapacity = 12;
+	int32 CartCapacity = 12;
 
 	/** Déplacement de la trappe ouverte, dans le repère de la trémie. */
 	UPROPERTY(EditAnywhere, Category = "Hopper")

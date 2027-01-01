@@ -126,7 +126,7 @@ void ASFDynamite::Explode()
 
 	for (TActorIterator<ASFVeinVolume> It(World); It; ++It)
 	{
-		It->Carve(Center, VeinBlastRadius, FVector::UpVector);
+		It->Blast(Center, VeinBlastRadius);
 	}
 
 	// Réveille les objets voisins pour qu'ils tombent si leur support a disparu.

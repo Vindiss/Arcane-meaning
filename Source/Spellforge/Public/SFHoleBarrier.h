@@ -9,7 +9,7 @@ class UBoxComponent;
 
 /**
  * Anneau de colliders invisibles centré sur l'acteur, posé autour du trou central d'un étage.
- * Il ne bloque que le joueur (canal Pawn) : l'ascenseur, les minerais, les objets lancés,
+ * Il ne bloque que le joueur (canal Pawn) : le chariot de vente, les minerais, les objets lancés,
  * les rayons de visée et la caméra le traversent.
  */
 UCLASS()

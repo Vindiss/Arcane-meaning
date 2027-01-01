@@ -1,4 +1,5 @@
 #include "SFDepositV2.h"
+#include "SFSoundVariants.h"
 #include "SFBasicQuarry.h"
 #include "SFComponentUtils.h"
 #include "SFDepositDebris.h"
@@ -84,6 +85,12 @@ float ASFDepositV2::TakeDamage(float DamageAmount, const FDamageEvent& DamageEve
 		EjectDir = Point->GetForwardVector();
 	}
 
+	if (!Quarry)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, SFPickSound(HitSounds, LastHitSound), GetActorLocation(),
+			FRotator::ZeroRotator, 0.7f, FMath::FRandRange(0.94f, 1.06f), 0.f, HitAttenuation);
+	}
+
 	ProcessDamage(Actual);
 	if (bDepleted)
 	{
@@ -141,7 +148,7 @@ void ASFDepositV2::SpawnGeode()
 	Mineral->UpdateGeodeVisuals();
 	if (bEndless)
 	{
-		// Même règle que les filons : l'ascenseur vend « Value », donc un minerai pur doit y valoir plus.
+		// Même règle que les filons : le chariot de vente vend « Value », donc un minerai pur doit y valoir plus.
 		Mineral->Value *= FMath::Lerp(HeartValueAtPurityZero, HeartValueAtPurityMax, Mineral->Purity / 10.f);
 	}
 

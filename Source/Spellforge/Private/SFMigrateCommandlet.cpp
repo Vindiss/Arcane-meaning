@@ -17,7 +17,7 @@ USFMigrateCommandlet::USFMigrateCommandlet()
 #include "SFCoalMineral.h"
 #include "SFDepositDebris.h"
 #include "SFDepositV2.h"
-#include "SFElevator.h"
+#include "SFSellCart.h"
 #include "SFFloor.h"
 #include "SFGameInstance.h"
 #include "SFGameMode.h"
@@ -162,7 +162,7 @@ namespace SFMigrate
 			{ SF_ITEMS TEXT("Mineral_Items/OLD_BP/BP_Gisement_Iron"), nullptr },
 			{ SF_ITEMS TEXT("Mineral_Items/Deposits/BP_Deposit_Base"), ASFDepositV2::StaticClass() },
 			{ SF_ITEMS TEXT("Mineral_Items/Deposits/BP_Deposit_Debris"), ASFDepositDebris::StaticClass() },
-			{ TEXT("/Game/20_Systems/Elevator/BP_Ascenseur"), ASFElevator::StaticClass() },
+			{ TEXT("/Game/20_Systems/SellCart/BP_SellCart"), ASFSellCart::StaticClass() },
 			{ TEXT("/Game/20_Systems/Porte/BP_PorteRunes"), ASFRuneDoor::StaticClass() },
 			{ TEXT("/Game/20_Systems/Parcho/BP_MagicShop"), ASFMagicShop::StaticClass() },
 			{ TEXT("/Game/00_core/BP_GameInstance"), USFGameInstance::StaticClass() },
@@ -241,10 +241,10 @@ namespace SFMigrate
 #define SF_INPUT TEXT("/Game/00_core/Input/Actions/")
 #define SF_SHOP TEXT("/Game/20_Systems/Menu/Shop/")
 		const FAsset Assets[] = {
-			{ ASFElevator::StaticClass(), TEXT("SuccessSound"), TEXT("/Game/Asset/Sound/Minerai/success.success") },
-			{ ASFElevator::StaticClass(), TEXT("FailureSound"), TEXT("/Game/Asset/Sound/Minerai/failure.failure") },
-			{ ASFElevator::StaticClass(), TEXT("MoveSound"), TEXT("/Game/Asset/Sound/Ascenseur/move_asc.move_asc") },
-			{ ASFElevator::StaticClass(), TEXT("MoneySound"), TEXT("/Game/Asset/Sound/Ascenseur/money.money") },
+			{ ASFSellCart::StaticClass(), TEXT("SuccessSound"), TEXT("/Game/Asset/Sound/Minerai/success.success") },
+			{ ASFSellCart::StaticClass(), TEXT("FailureSound"), TEXT("/Game/Asset/Sound/Minerai/failure.failure") },
+			{ ASFSellCart::StaticClass(), TEXT("MoveSound"), TEXT("/Game/Asset/Sound/SellCart/move_asc.move_asc") },
+			{ ASFSellCart::StaticClass(), TEXT("MoneySound"), TEXT("/Game/Asset/Sound/SellCart/money.money") },
 			{ ASFBuildBase::StaticClass(), TEXT("FreezeSound"), TEXT("/Game/Asset/Sound/Outils/object_freeze.object_freeze") },
 			{ ASFBasicQuarry::StaticClass(), TEXT("MachineAttenuation"), SF_RBX TEXT("ATT_Rbx_Machine.ATT_Rbx_Machine") },
 			{ ASFBasicQuarry::StaticClass(), TEXT("RockChips"), TEXT("/Game/Asset/3D_Mesh/MiningDebris/FX/NS_RockChips.NS_RockChips") },
@@ -264,7 +264,6 @@ namespace SFMigrate
 			{ ASFDepositV2::StaticClass(), TEXT("DebrisClass"), TEXT("/Game/20_Systems/Items/Mineral_Items/Deposits/BP_Deposit_Debris.BP_Deposit_Debris_C") },
 			{ ASFDepositV2::StaticClass(), TEXT("PopSound"), SF_RBX TEXT("SFX_Rbx_Pop.SFX_Rbx_Pop") },
 			{ ASFDepositV2::StaticClass(), TEXT("PopAttenuation"), SF_RBX TEXT("ATT_Rbx_Machine.ATT_Rbx_Machine") },
-			{ ASFPickaxe::StaticClass(), TEXT("ImpactSound"), TEXT("/Game/Asset/Sound/Outils/Pick/pickaxe-blow.pickaxe-blow") },
 			{ ASFPickaxe::StaticClass(), TEXT("RockChips"), TEXT("/Game/Asset/3D_Mesh/MiningDebris/FX/NS_RockChips.NS_RockChips") },
 			{ ASFPickaxe::StaticClass(), TEXT("RockDust"), TEXT("/Game/Asset/3D_Mesh/MiningDebris/FX/NS_RockDust.NS_RockDust") },
 			{ USFShopEntryWidget::StaticClass(), TEXT("SuccessSound"), TEXT("/Game/Asset/Sound/Shop/positif.positif") },
@@ -298,7 +297,6 @@ namespace SFMigrate
 			{ ASFCharacter::StaticClass(), TEXT("EquipSound"), SF_RBX TEXT("SFX_Rbx_Equip.SFX_Rbx_Equip") },
 			{ ASFCharacter::StaticClass(), TEXT("ChargeTickSound"), SF_RBX TEXT("SFX_Rbx_ChargeTick.SFX_Rbx_ChargeTick") },
 			{ ASFCharacter::StaticClass(), TEXT("ThrowSound"), SF_RBX TEXT("SFX_Rbx_Throw.SFX_Rbx_Throw") },
-			{ ASFCharacter::StaticClass(), TEXT("StepSound"), SF_RBX TEXT("SFX_Rbx_Step.SFX_Rbx_Step") },
 			{ ASFCharacter::StaticClass(), TEXT("PrecisionValidMaterial"), TEXT("/Game/20_Systems/Items/Build_Items/Precision/M_PrecisionValid.M_PrecisionValid") },
 			{ ASFCharacter::StaticClass(), TEXT("PrecisionBlockedMaterial"), TEXT("/Game/20_Systems/Items/Build_Items/Precision/M_PrecisionBlocked.M_PrecisionBlocked") },
 		};
@@ -535,7 +533,7 @@ namespace SFMigrate
 			UE_LOG(LogSFMigrate, Display, TEXT("%s : timeline %s (%d piste(s), %.2f s)"), *Record.Blueprint->GetName(),
 				*Timeline->GetVariableName().ToString(), Timeline->FloatTracks.Num(), Timeline->TimelineLength);
 		}
-		if (Record.NativeClass == ASFElevator::StaticClass())
+		if (Record.NativeClass == ASFSellCart::StaticClass())
 		{
 			for (const UActorComponent* Component : Record.Blueprint->ComponentTemplates)
 			{
@@ -843,7 +841,7 @@ namespace SFMigrate
 				Property->SetPropertyValue_InContainer(Defaults, Float.Value);
 			}
 		}
-		if (ASFElevator* Elevator = Cast<ASFElevator>(Defaults))
+		if (ASFSellCart* Elevator = Cast<ASFSellCart>(Defaults))
 		{
 			Elevator->ChainMesh = Record.ChainMesh;
 			Elevator->ChainMaterials.Reset();

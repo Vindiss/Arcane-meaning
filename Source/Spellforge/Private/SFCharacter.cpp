@@ -1,4 +1,5 @@
 #include "SFCharacter.h"
+#include "SFSoundVariants.h"
 #include "SFBuildBase.h"
 #include "SFCharacterMovement.h"
 #include "SFComponentUtils.h"
@@ -753,8 +754,8 @@ void ASFCharacter::FootstepUpdate(float DeltaSeconds)
 	StepDistance += Speed * DeltaSeconds;
 	if (StepDistance > StepStride)
 	{
-		UGameplayStatics::PlaySound2D(this, StepSound, FMath::FRandRange(0.25f, 0.35f),
-			FMath::FRandRange(0.85f, 1.15f), 0.f, nullptr, nullptr, true);
+		UGameplayStatics::PlaySound2D(this, SFPickSound(StepSounds, LastStepSound), FMath::FRandRange(0.25f, 0.35f),
+			FMath::FRandRange(0.92f, 1.08f), 0.f, nullptr, nullptr, true);
 		StepDistance = 0.f;
 	}
 }

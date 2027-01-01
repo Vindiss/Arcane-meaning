@@ -24,6 +24,6 @@ private:
 	/** Affiche les touches utiles selon ce que le joueur tient ou regarde. */
 	void UpdateKeyHints();
 
-	/** Cache les anciens éléments du combo de l'ascenseur tant qu'ils sont encore dans le Widget Blueprint. */
+	/** Cache les anciens éléments du combo du chariot de vente tant qu'ils sont encore dans le Widget Blueprint. */
 	void HideObsoleteComboWidgets();
 };

@@ -1,4 +1,5 @@
 #include "SFVeinVolume.h"
+#include "SFSoundVariants.h"
 #include "SFDepositDebris.h"
 #include "SFDepositV2.h"
 #include "SFMineralBase.h"
@@ -17,9 +18,6 @@ namespace
 {
 	/** Minerais créés au plus par un seul trou ; le reste tombe au trou suivant. */
 	constexpr int32 GMaxOrePerHole = 24;
-
-	/** Distance (cm) au cœur où la pureté est déjà maximale : la chambre du cœur est vide. */
-	constexpr float GHeartChamberRadius = 250.f;
 
 	/** Bruit doux entre -1 et 1 ; Size est la taille des bosses (cm). */
 	float Lumps(const FVector& Point, float Size)
@@ -67,12 +65,11 @@ void ASFVeinVolume::Rebuild()
 	}
 }
 
-/** Remplit la roche : relief, bords incassables, filons, chambres. */
-void ASFVeinVolume::Generate()
+/** Prépare une grille vide de cette taille (cm), dont le coin bas est à Corner dans le repère de l'acteur. */
+void ASFVeinVolume::Allocate(const FVector& Corner, const FVector& Size)
 {
-	GridSize = FIntVector(FMath::Clamp(GridSize.X, 2, 64), FMath::Clamp(GridSize.Y, 3, 64), FMath::Clamp(GridSize.Z, 3, 32));
 	TriangleSize = FMath::Clamp(TriangleSize, 20.f, 100.f);
-	const FVector Size = FVector(GridSize) * CellSize;
+	GridCorner = Corner;
 	Samples = FIntVector(FMath::CeilToInt(Size.X / TriangleSize), FMath::CeilToInt(Size.Y / TriangleSize),
 		FMath::CeilToInt(Size.Z / TriangleSize)) + FIntVector(Padding * 2 + 1);
 	const int32 Total = Samples.X * Samples.Y * Samples.Z;
@@ -81,6 +78,26 @@ void ASFVeinVolume::Generate()
 	Contents.Init(Rock, Total);
 	SeamPurity.Init(0.f, Total);
 	PendingOre.Init(0.f, Seams.Num());
+}
+
+/** Richesse (0 à 1) d'un point selon le cœur le plus proche. */
+float ASFVeinVolume::GetRichness(const FVector& Local, const TArray<FVector>& Hearts) const
+{
+	float Nearest = UE_BIG_NUMBER;
+	for (const FVector& Heart : Hearts)
+	{
+		Nearest = FMath::Min(Nearest, static_cast<float>((Local - Heart).Size()));
+	}
+	const FVector2f Distances(HeartCoreRadius, FMath::Max(HeartRange, HeartCoreRadius + 1.f));
+	return FMath::GetMappedRangeValueClamped(Distances, FVector2f(1.f, 0.f), Nearest);
+}
+
+/** Remplit la roche : relief, bords incassables, filons, chambres. */
+void ASFVeinVolume::Generate()
+{
+	GridSize = FIntVector(FMath::Clamp(GridSize.X, 2, 64), FMath::Clamp(GridSize.Y, 3, 64), FMath::Clamp(GridSize.Z, 3, 32));
+	const FVector Size = FVector(GridSize) * CellSize;
+	Allocate(FVector::ZeroVector, Size);
 
 	FRandomStream Random(Seed);
 	for (int32 Index = 0; Index < FMath::Min(Seams.Num(), 200); ++Index)
@@ -154,7 +171,6 @@ void ASFVeinVolume::TraceSeam(int32 SeamIndex, FRandomStream& Random)
 			Hearts.Add(Heart);
 		}
 	}
-	const FVector2f HeartDistances(GHeartChamberRadius, FMath::Max(HeartRange, GHeartChamberRadius + 1.f));
 	const int32 Steps = FMath::Max(FMath::CeilToInt((End - Start).Size() / TriangleSize), 1);
 	const int32 Reach = FMath::CeilToInt(Radius * 1.3f / TriangleSize);
 	for (int32 Step = 0; Step <= Steps; ++Step)
@@ -163,9 +179,7 @@ void ASFVeinVolume::TraceSeam(int32 SeamIndex, FRandomStream& Random)
 		const float Ends = FMath::Sin(Alpha * UE_PI);
 		const FVector Point = FMath::Lerp(Start, End, Alpha)
 			+ (Side * FMath::Sin(Alpha * 7.f + PhaseA) + Up * FMath::Sin(Alpha * 9.f + PhaseB) * 0.6f) * Seam.Wander * CellSize * Ends;
-		const FVector Scaled = Point / TriangleSize;
-		const FIntVector Centre = FIntVector(FMath::RoundToInt(Scaled.X), FMath::RoundToInt(Scaled.Y), FMath::RoundToInt(Scaled.Z))
-			+ FIntVector(Padding);
+		const FIntVector Centre = ToSample(Point);
 		for (int32 X = -Reach; X <= Reach; ++X)
 		{
 			for (int32 Y = -Reach; Y <= Reach; ++Y)
@@ -181,12 +195,7 @@ void ASFVeinVolume::TraceSeam(int32 SeamIndex, FRandomStream& Random)
 					if ((Local - Point).Size() < Radius * (0.95f + 0.35f * Lumps(Local, 110.f)))
 					{
 						Contents[ToIndex(Sample)] = static_cast<uint8>(FirstSeam + SeamIndex);
-						float Richness = Hearts.Num() > 0 ? 0.f : Alpha;
-						for (const FVector& Heart : Hearts)
-						{
-							Richness = FMath::Max(Richness, FMath::GetMappedRangeValueClamped(HeartDistances, FVector2f(1.f, 0.f),
-								static_cast<float>((Local - Heart).Size())));
-						}
+						const float Richness = Hearts.Num() > 0 ? GetRichness(Local, Hearts) : Alpha;
 						SeamPurity[ToIndex(Sample)] = FMath::Lerp(static_cast<float>(Seam.PurityStart), static_cast<float>(Seam.PurityEnd), Richness);
 					}
 				}
@@ -270,9 +279,7 @@ bool ASFVeinVolume::FindSurfacePoint(const FIntVector& Cell, FVector& Out) const
 /** Numéro du point le plus proche, ou INDEX_NONE hors du massif. */
 int32 ASFVeinVolume::GetNearestIndex(const FVector& Local) const
 {
-	const FVector Scaled = Local / TriangleSize;
-	const FIntVector Sample = FIntVector(FMath::RoundToInt(Scaled.X), FMath::RoundToInt(Scaled.Y), FMath::RoundToInt(Scaled.Z))
-		+ FIntVector(Padding);
+	const FIntVector Sample = ToSample(Local);
 	return IsSample(Sample) ? ToIndex(Sample) : INDEX_NONE;
 }
 
@@ -394,7 +401,7 @@ void ASFVeinVolume::BuildChunk(int32 ChunkIndex)
 		}
 		Component->CreateMeshSection(Slot, Section.Vertices, Section.Triangles, Section.Normals, TArray<FVector2D>(), Section.Colors,
 			TArray<FProcMeshTangent>(), true);
-		UMaterialInterface* Material = Index == Rock ? RockMaterial : Index == Bedrock ? BedrockMaterial : Seams[Index - FirstSeam].OreMaterial;
+		UMaterialInterface* Material = GetContentMaterial(static_cast<uint8>(Index));
 		Component->SetMaterial(Slot, Material);
 		++Slot;
 	}
@@ -421,7 +428,14 @@ int32 ASFVeinVolume::ToIndex(const FIntVector& Sample) const
 /** Position d'un point, dans le repère de l'acteur. */
 FVector ASFVeinVolume::ToLocal(const FIntVector& Sample) const
 {
-	return FVector(Sample - FIntVector(Padding)) * TriangleSize;
+	return GridCorner + FVector(Sample - FIntVector(Padding)) * TriangleSize;
+}
+
+/** Point de la grille le plus proche, peut-être hors du massif. */
+FIntVector ASFVeinVolume::ToSample(const FVector& Local) const
+{
+	const FVector Scaled = (Local - GridCorner) / TriangleSize;
+	return FIntVector(FMath::RoundToInt(Scaled.X), FMath::RoundToInt(Scaled.Y), FMath::RoundToInt(Scaled.Z)) + FIntVector(Padding);
 }
 
 /** Centre d'une cellule dans le monde. */
@@ -456,15 +470,55 @@ int32 ASFVeinVolume::GetOreLeft() const
 }
 
 /** Rayon du trou (cm) creusé par un outil de cette puissance. */
-float ASFVeinVolume::GetHoleRadius(float Power) const
+float ASFVeinVolume::GetHoleRadius(float Power, bool bInSeam) const
 {
-	return Power > 0.f ? FMath::Min(HoleRadiusAtPowerOne * FMath::Pow(Power, PowerExponent), MaxHoleRadius) : 0.f;
+	if (Power <= 0.f)
+	{
+		return 0.f;
+	}
+	const float Resistance = FMath::Max(GetRockHardness() * (bInSeam ? SeamHardness : 1.f), 0.1f);
+	const float Radius = HoleRadiusAtPowerOne * FMath::Pow(Power / Resistance, PowerExponent);
+	return FMath::Clamp(Radius, MinHoleRadius, FMath::Max(MinHoleRadius, MaxHoleRadius));
+}
+
+/** Dureté de la roche à cet endroit du massif. */
+float ASFVeinVolume::GetRockHardness() const
+{
+	return Hardness;
+}
+
+/** Explosion : ce rayon vaut pour une roche de dureté 1. */
+float ASFVeinVolume::Blast(const FVector& Center, float Radius)
+{
+	return Carve(Center, Radius / FMath::Pow(FMath::Max(GetRockHardness(), 0.1f), PowerExponent), FVector::UpVector);
+}
+
+/** Matériau d'un contenu : roche, roche incassable ou filon. */
+UMaterialInterface* ASFVeinVolume::GetContentMaterial(uint8 Content) const
+{
+	if (Content == Rock)
+	{
+		return RockMaterial;
+	}
+	if (Content == Bedrock)
+	{
+		return BedrockMaterial;
+	}
+	return Seams.IsValidIndex(Content - FirstSeam) ? Seams[Content - FirstSeam].OreMaterial : nullptr;
+}
+
+/** Minerai donné par un filon. */
+TSubclassOf<ASFMineralBase> ASFVeinVolume::GetSeamMineral(int32 SeamIndex) const
+{
+	return Seams.IsValidIndex(SeamIndex) ? Seams[SeamIndex].MineralClass : nullptr;
 }
 
 /** Coup d'outil : creuse au point touché selon la puissance. */
 float ASFVeinVolume::MineAt(const FHitResult& Hit, float Power)
 {
-	const float Radius = GetHoleRadius(Power);
+	// Le contenu se lit juste derrière la paroi touchée.
+	const int32 Index = GetNearestIndex(GetActorTransform().InverseTransformPosition(Hit.ImpactPoint - Hit.ImpactNormal * TriangleSize * 0.5f));
+	const float Radius = GetHoleRadius(Power, Contents.IsValidIndex(Index) && Contents[Index] >= FirstSeam);
 	// Le centre reste un peu devant la paroi : le trou est plus large que profond.
 	return Carve(Hit.ImpactPoint + Hit.ImpactNormal * Radius * 0.2f, Radius, Hit.ImpactNormal);
 }
@@ -477,9 +531,9 @@ float ASFVeinVolume::Carve(const FVector& Center, float Radius, const FVector& P
 		return 0.f;
 	}
 	const FVector Local = GetActorTransform().InverseTransformPosition(Center);
-	const FVector Scaled = Local / TriangleSize + FVector(Padding);
+	const FVector Scaled = (Local - GridCorner) / TriangleSize + FVector(Padding);
 	// Marge de quelques points : de quoi repérer la roche qui ne tient plus à rien.
-	const int32 Reach = FMath::CeilToInt(Radius * 1.25f / TriangleSize) + 3;
+	const int32 Reach = FMath::CeilToInt(FMath::Max(Radius, TriangleSize) * 1.25f / TriangleSize) + 3;
 	const FIntVector Middle(FMath::RoundToInt(Scaled.X), FMath::RoundToInt(Scaled.Y), FMath::RoundToInt(Scaled.Z));
 	FIntVector Min;
 	FIntVector Max;
@@ -493,6 +547,9 @@ float ASFVeinVolume::Carve(const FVector& Center, float Radius, const FVector& P
 		}
 	}
 
+	// Un trou plus petit qu'un triangle tomberait entre les points de la grille : il use alors la roche peu à peu.
+	const float Bite = FMath::Min(FMath::Cube(Radius / TriangleSize), 1.f);
+	const float Reached = FMath::Max(Radius, TriangleSize);
 	TMap<int32, float> Before;
 	// Un décalage par trou : deux trous n'ont jamais la même forme.
 	const FVector Shape = FMath::VRand() * 1000.f;
@@ -506,8 +563,9 @@ float ASFVeinVolume::Carve(const FVector& Center, float Radius, const FVector& P
 				const int32 Index = ToIndex(Sample);
 				Before.Add(Index, Density[Index]);
 				const FVector Point = ToLocal(Sample);
-				const float Edge = Radius * (1.f + 0.2f * Lumps(Point + Shape, Radius * 0.8f));
-				Density[Index] = FMath::Max(FMath::Min(Density[Index], static_cast<float>((Point - Local).Size()) - Edge), Solid[Index]);
+				const float Edge = Reached * (1.f + 0.2f * Lumps(Point + Shape, Reached * 0.8f));
+				const float Carved = FMath::Max(FMath::Min(Density[Index], static_cast<float>((Point - Local).Size()) - Edge), Solid[Index]);
+				Density[Index] = Bite < 1.f ? FMath::Lerp(Density[Index], Carved, Bite) : Carved;
 			}
 		}
 	}
@@ -606,8 +664,8 @@ float ASFVeinVolume::Carve(const FVector& Center, float Radius, const FVector& P
 	SpawnDebris(Center, PopDirection, Debris, Radius * 0.5f);
 	// Plus le trou est grand, plus le son est fort et grave.
 	const float Loudness = FMath::GetMappedRangeValueClamped(FVector2f(30.f, 200.f), FVector2f(0.45f, 1.f), Radius);
-	UGameplayStatics::PlaySoundAtLocation(this, BreakSound, Center, FRotator::ZeroRotator, Loudness,
-		FMath::FRandRange(1.f, 1.15f) * FMath::GetMappedRangeValueClamped(FVector2f(30.f, 200.f), FVector2f(1.1f, 0.75f), Radius), 0.f, Attenuation);
+	UGameplayStatics::PlaySoundAtLocation(this, SFPickSound(BreakSounds, LastBreakSound), Center, FRotator::ZeroRotator, Loudness,
+		FMath::FRandRange(0.92f, 1.08f) * FMath::GetMappedRangeValueClamped(FVector2f(30.f, 200.f), FVector2f(1.1f, 0.75f), Radius), 0.f, Attenuation);
 	WakeItemsAround(Center, Radius + 100.f);
 	return Removed;
 }
@@ -666,13 +724,14 @@ void ASFVeinVolume::RemoveFloatingRock(const FIntVector& Min, const FIntVector& 
 /** Fait tomber un minerai du filon. */
 void ASFVeinVolume::SpawnOre(const FVector& Location, int32 SeamIndex, float BasePurity, const FVector& PopDirection)
 {
-	if (!Seams.IsValidIndex(SeamIndex) || !Seams[SeamIndex].MineralClass)
+	const TSubclassOf<ASFMineralBase> MineralClass = GetSeamMineral(SeamIndex);
+	if (!MineralClass)
 	{
 		return;
 	}
 	const FSFVeinSeam& Seam = Seams[SeamIndex];
 	const FTransform Where(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f), Location);
-	ASFMineralBase* Mineral = GetWorld()->SpawnActorDeferred<ASFMineralBase>(Seam.MineralClass, Where, nullptr, nullptr,
+	ASFMineralBase* Mineral = GetWorld()->SpawnActorDeferred<ASFMineralBase>(MineralClass, Where, nullptr, nullptr,
 		ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Mineral)
 	{
@@ -685,7 +744,7 @@ void ASFVeinVolume::SpawnOre(const FVector& Location, int32 SeamIndex, float Bas
 	Mineral->bShiny = FMath::FRand() < ShinyChance;
 	Mineral->SetPurity(Purity);
 	Mineral->UpdateGeodeVisuals();
-	// L'ascenseur vend « Value » : la pureté du filon y est donc écrite directement.
+	// Le chariot de vente vend « Value » : la pureté du filon y est donc écrite directement.
 	Mineral->Value *= FMath::Lerp(ValueAtPurityZero, ValueAtPurityMax, Purity / 10.f);
 
 	if (UStaticMeshComponent* Mesh = Mineral->GetItemMeshComponent())
@@ -716,6 +775,11 @@ void ASFVeinVolume::SpawnDebris(const FVector& Center, const FVector& PopDirecti
 			if (UPrimitiveComponent* Body = Debris->FindComponentByClass<UPrimitiveComponent>())
 			{
 				Body->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				// Les éclats ont la couleur de la roche d'où ils viennent.
+				if (UMaterialInterface* Material = GetContentMaterial(Rock))
+				{
+					Body->SetMaterial(0, Material);
+				}
 			}
 		}
 	}

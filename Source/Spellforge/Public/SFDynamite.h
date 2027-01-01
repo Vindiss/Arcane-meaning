@@ -23,7 +23,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dynamite", meta = (ClampMin = "1"))
 	float BlastRadius = 350.f;
 
-	/** Rayon du trou creusé dans la roche d'un filon (cm). */
+	/** Rayon du trou creusé dans une roche de dureté 1 (cm) : une roche plus dure donne un trou plus petit. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dynamite", meta = (ClampMin = "0"))
 	float VeinBlastRadius = 230.f;
 

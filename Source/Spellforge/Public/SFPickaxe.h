@@ -7,8 +7,6 @@
 #include "Curves/CurveFloat.h"
 #include "SFPickaxe.generated.h"
 
-class USoundBase;
-
 class UNiagaraSystem;
 
 UCLASS()
@@ -28,10 +26,6 @@ public:
 	/** Instant de l'impact dans l'animation. */
 	UPROPERTY(EditAnywhere, Category = "Pickaxe")
 	float ImpactTime = 0.5f;
-
-	/** Son de l'impact. */
-	UPROPERTY(EditAnywhere, Category = "Pickaxe")
-	TObjectPtr<USoundBase> ImpactSound;
 
 	/** Éclats de roche à l'impact. */
 	UPROPERTY(EditAnywhere, Category = "Pickaxe")

@@ -133,10 +133,21 @@ public:
 		AActor* DamageCauser) override;
 
 protected:
+	/** Variantes du son d'un coup sur le gisement ou le cœur, jamais deux fois la même de suite. La foreuse a déjà ses propres sons. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit|Audio")
+	TArray<TObjectPtr<USoundBase>> HitSounds;
+
+	/** Atténuation de ces sons. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Deposit|Audio")
+	TObjectPtr<USoundAttenuation> HitAttenuation;
+
 	/** Event : remet les points de vie au total. */
 	virtual void BeginPlay() override;
 
 private:
+	/** Dernière variante de coup jouée. */
+	int32 LastHitSound = INDEX_NONE;
+
 	/** Retire les PV, fait tomber les géodes et met à jour la couche. */
 	void ProcessDamage(float Damage);
 

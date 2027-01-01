@@ -1,4 +1,4 @@
-// Cycle jour/nuit : soleil, lune et ciel au-dessus de la mine. La lumière naturelle entre par le puits de l'ascenseur.
+// Cycle jour/nuit : soleil, lune et ciel au-dessus de la mine. La lumière naturelle entre par le puits central.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -9,6 +9,9 @@ class ULightComponent;
 class UDirectionalLightComponent;
 class USkyAtmosphereComponent;
 class USpotLightComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UMaterialInterface;
 
 /**
  * Pose cet acteur à la surface, au-dessus du puits (le haut de la planète est à sa position).
@@ -72,6 +75,38 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Well Light", meta = (ClampMin = "0", ClampMax = "80"))
 	float WellMaxTilt = 40.f;
 
+	/** Force de la brume éclairée par le rayon du puits (brouillard volumétrique). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Well Light", meta = (ClampMin = "0"))
+	float WellScattering = 1.f;
+
+	/** Dôme du ciel posé au-dessus du puits. Vide : seul le ciel de l'atmosphère est visible. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	TObjectPtr<UStaticMesh> SkyMesh;
+
+	/** Matériau du dôme : reçoit le jour, l'aube, la lune et la direction du soleil (Custom Primitive Data 0 à 8). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sky")
+	TObjectPtr<UMaterialInterface> SkyMaterial;
+
+	/** Faisceaux visibles qui descendent dans le puits. Vide : pas de faisceaux. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God Rays")
+	TObjectPtr<UStaticMesh> GodRayMesh;
+
+	/** Matériau des faisceaux : reçoit leur couleur (Custom Primitive Data 0 à 2). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God Rays")
+	TObjectPtr<UMaterialInterface> GodRayMaterial;
+
+	/** Force des faisceaux en plein jour. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "God Rays", meta = (ClampMin = "0"))
+	float GodRayIntensity = 1.f;
+
+	/** Distance sous l'acteur du point autour duquel les faisceaux s'inclinent (cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "God Rays", meta = (ClampMin = "0"))
+	float GodRayPivotDepth = 1660.f;
+
+	/** Inclinaison maximale des faisceaux, pour qu'ils restent dans le puits (degrés). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "God Rays", meta = (ClampMin = "0", ClampMax = "30"))
+	float GodRayMaxTilt = 5.f;
+
 	/** Les lumières du niveau portant ce tag suivent le jour et la nuit. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Daylight Lights")
 	FName DaylightTag = TEXT("SF.Daylight");
@@ -128,6 +163,12 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Components")
 	TObjectPtr<USkyAtmosphereComponent> Atmosphere;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> SkyDome;
+
+	UPROPERTY(VisibleAnywhere, Category = "Components")
+	TObjectPtr<UStaticMeshComponent> GodRays;
 
 	struct FDaylightLight
 	{

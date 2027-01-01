@@ -1,6 +1,6 @@
 #include "SFShaftHopper.h"
 #include "SFComponentUtils.h"
-#include "SFElevator.h"
+#include "SFSellCart.h"
 #include "SFItemBase.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/OverlapResult.h"
@@ -33,7 +33,7 @@ void ASFShaftHopper::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	const bool bOpen = Elevator && Elevator->IsStoppedAt(DockHeight) && Elevator->GetLoadCount() < ElevatorCapacity;
+	const bool bOpen = SellCart && SellCart->IsStoppedAt(DockHeight) && SellCart->GetLoadCount() < CartCapacity;
 	if (bOpen != bWasOpen)
 	{
 		bWasOpen = bOpen;

@@ -179,9 +179,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Audio")
 	TObjectPtr<USoundBase> ThrowSound;
 
-	/** Bruit de pas. */
+	/** Variantes du bruit de pas : une au hasard à chaque pas, jamais deux fois la même de suite. */
 	UPROPERTY(EditAnywhere, Category = "Audio")
-	TObjectPtr<USoundBase> StepSound;
+	TArray<TObjectPtr<USoundBase>> StepSounds;
 
 	/** Matériau d'aperçu quand la pose est possible. */
 	UPROPERTY(EditAnywhere, Category = "Precision")
@@ -393,6 +393,9 @@ private:
 
 	/** Joue les bruits de pas. */
 	void FootstepUpdate(float DeltaSeconds);
+
+	/** Dernière variante de pas jouée. */
+	int32 LastStepSound = INDEX_NONE;
 
 	/** Entre ou sort du mode construction précise. */
 	void TogglePrecisionBuild();

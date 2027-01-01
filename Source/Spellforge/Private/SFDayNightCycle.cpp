@@ -5,6 +5,9 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/Light.h"
 #include "EngineUtils.h"
 
@@ -61,6 +64,28 @@ ASFDayNightCycle::ASFDayNightCycle()
 	Atmosphere->TransformMode = ESkyAtmosphereTransformMode::PlanetTopAtComponentTransform;
 	// Dans la grotte on ne doit voir que le ciel par le puits, sans voile atmosphérique sur la roche.
 	Atmosphere->AerialPerspectiveStartDepth = 1000.f;
+
+	const auto MakeMesh = [this, Root](const TCHAR* Name)
+	{
+		UStaticMeshComponent* Mesh = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Mesh->SetupAttachment(Root);
+		Mesh->SetMobility(EComponentMobility::Movable);
+		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mesh->SetGenerateOverlapEvents(false);
+		Mesh->SetCanEverAffectNavigation(false);
+		Mesh->SetCastShadow(false);
+		Mesh->bAffectDistanceFieldLighting = false;
+		Mesh->bAffectDynamicIndirectLighting = false;
+		Mesh->bVisibleInRayTracing = false;
+		return Mesh;
+	};
+	SkyDome = MakeMesh(TEXT("SkyDome"));
+	GodRays = MakeMesh(TEXT("GodRays"));
+	// Le ciel est derrière tout le reste ; son matériau ignore la brume, qui le cacherait.
+	SkyDome->SetTranslucentSortPriority(-10);
+	// Dessinés avant la brume du puits.
+	GodRays->SetTranslucentSortPriority(-1);
+
 	// Pas de lumière du ciel : elle traversait les murs et éclairait toute la grotte. Ce sont les spots
 	// « SF.Daylight » qui apportent la lumière naturelle dans les étages.
 }
@@ -71,6 +96,11 @@ void ASFDayNightCycle::OnConstruction(const FTransform& Transform)
 	// Un petit disque donne des bords d'ombre nets : un grand disque fait apparaître du bruit.
 	Sun->LightSourceAngle = SourceAngle;
 	Moon->LightSourceAngle = SourceAngle;
+	SkyDome->SetStaticMesh(SkyMesh);
+	SkyDome->SetMaterial(0, SkyMaterial);
+	GodRays->SetStaticMesh(GodRayMesh);
+	GodRays->SetMaterial(0, GodRayMaterial);
+	GodRays->SetRelativeLocation(FVector(0.f, 0.f, -GodRayPivotDepth));
 	ApplyTime();
 }
 
@@ -156,6 +186,28 @@ void ASFDayNightCycle::ApplyTime()
 	WellLight->SetAttenuationRadius(WellRange);
 	WellLight->SetOuterConeAngle(WellConeAngle);
 	WellLight->SetInnerConeAngle(WellConeAngle * 0.5f);
+	WellLight->SetVolumetricScatteringIntensity(WellScattering);
+
+	if (SkyMesh)
+	{
+		// Aube et crépuscule : le soleil est près de l'horizon.
+		const float Dawn = Ramp(ToSun.Z, -0.2f, 0.f) * (1.f - Ramp(ToSun.Z, 0.1f, 0.45f));
+		const float Values[] = { Daylight, Dawn, MoonAlpha, static_cast<float>(ToSun.X), static_cast<float>(ToSun.Y),
+			static_cast<float>(ToSun.Z), static_cast<float>(ToMoon.X), static_cast<float>(ToMoon.Y), static_cast<float>(ToMoon.Z) };
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Values); ++Index)
+		{
+			SkyDome->SetCustomPrimitiveDataFloat(Index, Values[Index]);
+		}
+	}
+	if (GodRayMesh)
+	{
+		const float RayTilt = FMath::DegreesToRadians(FMath::Min(ZenithAngle, GodRayMaxTilt));
+		const FVector RayDown = (FVector::DownVector * FMath::Cos(RayTilt) + Horizontal * FMath::Sin(RayTilt)).GetSafeNormal();
+		GodRays->SetWorldRotation(FQuat::FindBetweenNormals(FVector::DownVector, RayDown));
+		const FLinearColor RayColor = WellLight->GetLightColor() * (GodRayIntensity * Level);
+		GodRays->SetCustomPrimitiveDataVector3(0, FVector(RayColor.R, RayColor.G, RayColor.B));
+		GodRays->SetVisibility(Level > 0.001f);
+	}
 
 	if (GetWorld() && GetWorld()->IsGameWorld())
 	{

@@ -1,5 +1,8 @@
 #include "SFMineFloor.h"
 #include "SFPortal.h"
+#include "SFBuildBase.h"
+#include "SFDepositV2.h"
+#include "SFItemBase.h"
 #include "Components/BoxComponent.h"
 #include "Engine/Light.h"
 #include "Engine/StaticMeshActor.h"
@@ -10,8 +13,18 @@ namespace
 {
 	/** Décor qui n'est pas un StaticMeshActor ni une lumière (eau, gouttes). */
 	const FName FloorSceneryTag(TEXT("SF.FloorScenery"));
-	/** Décor partagé entre les étages (puits de l'ascenseur). */
+	/** Décor partagé entre les étages (puits central). */
 	const FName AlwaysVisibleTag(TEXT("SF.AlwaysVisible"));
+
+	void SetContentHidden(AActor* Actor, bool bHide)
+	{
+		Actor->SetActorHiddenInGame(bHide);
+		// Un cœur ne fait que s'animer dans son Tick ; les machines, elles, doivent continuer à travailler.
+		if (Actor->IsA<ASFDepositV2>())
+		{
+			Actor->SetActorTickEnabled(!bHide);
+		}
+	}
 
 	bool IsInBox(const UBoxComponent* Box, const FVector& Location)
 	{
@@ -66,6 +79,53 @@ void ASFMineFloor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	SetShown(ShouldBeShown());
+	// Une machine peut produire, ou un objet tomber, dans un étage masqué.
+	UntilContentsCheck -= DeltaSeconds;
+	if (!bShown && UntilContentsCheck <= 0.f)
+	{
+		HideContents();
+	}
+}
+
+void ASFMineFloor::HideContents()
+{
+	UntilContentsCheck = 0.5f;
+	for (int32 Index = HiddenContents.Num() - 1; Index >= 0; --Index)
+	{
+		AActor* Actor = HiddenContents[Index].Get();
+		if (!Actor || !ContainsLocation(Actor->GetActorLocation()))
+		{
+			if (Actor)
+			{
+				SetContentHidden(Actor, false);
+			}
+			HiddenContents.RemoveAtSwap(Index);
+		}
+	}
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		AActor* Actor = *It;
+		const bool bContent = Actor->IsA<ASFItemBase>() || Actor->IsA<ASFDepositV2>() || Actor->IsA<ASFBuildBase>();
+		// Un objet attaché est porté par le joueur ou par le chariot de vente.
+		if (bContent && !Actor->IsHidden() && !Actor->GetAttachParentActor() && !Actor->ActorHasTag(AlwaysVisibleTag)
+			&& ContainsLocation(Actor->GetActorLocation()))
+		{
+			SetContentHidden(Actor, true);
+			HiddenContents.Add(Actor);
+		}
+	}
+}
+
+void ASFMineFloor::ShowContents()
+{
+	for (const TWeakObjectPtr<AActor>& Actor : HiddenContents)
+	{
+		if (Actor.IsValid())
+		{
+			SetContentHidden(Actor.Get(), false);
+		}
+	}
+	HiddenContents.Reset();
 }
 
 bool ASFMineFloor::ShouldBeShown() const
@@ -107,6 +167,14 @@ void ASFMineFloor::SetShown(bool bNewShown)
 		{
 			Actor->SetActorHiddenInGame(!bShown);
 		}
+	}
+	if (bShown)
+	{
+		ShowContents();
+	}
+	else
+	{
+		HideContents();
 	}
 	OnShownChanged.Broadcast(bShown);
 }
